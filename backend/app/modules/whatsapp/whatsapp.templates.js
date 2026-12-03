@@ -54,14 +54,14 @@ export const TEMPLATE_MAP = {
     envKey: "WHATSAPP_TEMPLATE_ORDER_CANCELLED",
     metaName: "order_cancelled",
     category: "UTILITY",
-    default: "Hi {name}, your order #{orderNumber} has been cancelled. Status: {status}.",
+    default: "Hi {name}, your order #{orderNumber} has been cancelled. Current status: {status}. If you did not request this or need any help, please contact SevaFast support.",
     label: "Order Cancelled",
   },
   [WHATSAPP_MESSAGE_TYPES.WALLET_UPDATE]: {
     envKey: "WHATSAPP_TEMPLATE_WALLET_UPDATE",
     metaName: "wallet_update",
     category: "UTILITY",
-    default: "Hi {name}, {amount} has been {direction} your SevaFast wallet. Reason: {reason}. New balance: {balance}.",
+    default: "Hi {name}, your SevaFast wallet has been updated. An amount of {amount} has been {direction} your wallet. Reason: {reason}. Your new wallet balance is {balance}. You can view the full transaction history in the SevaFast app.",
     label: "Wallet Update",
   },
   [WHATSAPP_MESSAGE_TYPES.PLAN_PURCHASED]: {
@@ -85,7 +85,7 @@ export const TEMPLATE_MAP = {
     envKey: "WHATSAPP_TEMPLATE_BIRTHDAY_WISH_COUPON",
     metaName: "birthday_wish_coupon",
     category: "MARKETING",
-    default: "Happy Birthday {name}! Here's a gift from us: use code {couponCode} for {discount} on your next order, valid till {validTill}.",
+    default: "Happy Birthday {name}! Here's a gift from all of us at SevaFast: use code {couponCode} to get {discount} on your next order, valid till {validTill}. Enjoy your special day!",
     label: "Birthday Wish (with coupon)",
   },
   // Campaign bodies are admin-authored per campaign, so the approved template
@@ -95,7 +95,7 @@ export const TEMPLATE_MAP = {
     envKey: "WHATSAPP_TEMPLATE_CAMPAIGN",
     metaName: "campaign_text",
     category: "MARKETING",
-    default: "Hi {name}, {message} — Team SevaFast",
+    default: "Hi {name}, here's an update from SevaFast. {message} Open the SevaFast app to explore more offers and place your order today.",
     label: "Campaign (text)",
   },
   [WHATSAPP_MESSAGE_TYPES.CAMPAIGN_IMAGE]: {
@@ -103,7 +103,7 @@ export const TEMPLATE_MAP = {
     metaName: "campaign_image",
     category: "MARKETING",
     hasImageHeader: true,
-    default: "Hi {name}, {message} — Team SevaFast",
+    default: "Hi {name}, here's an update from SevaFast. {message} Open the SevaFast app to explore more offers and place your order today.",
     label: "Campaign (image)",
   },
 };
