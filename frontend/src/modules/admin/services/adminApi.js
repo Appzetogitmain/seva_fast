@@ -119,6 +119,10 @@ export const adminApi = {
     getWhatsAppTemplates: () => axiosInstance.get('/admin/whatsapp/templates'),
     updateWhatsAppTemplate: (messageType, data) => axiosInstance.put(`/admin/whatsapp/templates/${messageType}`, data),
     resetWhatsAppTemplate: (messageType) => axiosInstance.delete(`/admin/whatsapp/templates/${messageType}`),
+    submitWhatsAppTemplate: (messageType, data) =>
+        axiosInstance.post(`/admin/whatsapp/templates/${messageType}/submit`, data || {}),
+    submitAllWhatsAppTemplates: (data) => axiosInstance.post('/admin/whatsapp/templates/submit-all', data || {}),
+    syncWhatsAppTemplates: () => axiosInstance.post('/admin/whatsapp/templates/sync'),
 
     // Reviews
     // Delivery Partners

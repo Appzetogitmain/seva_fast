@@ -141,12 +141,31 @@ async function validateDependencies() {
   // since order/birthday flows must keep working even if it's misconfigured.
   const whatsappEnabled = String(process.env.WHATSAPP_ENABLED || "false").toLowerCase() === "true";
   if (whatsappEnabled) {
-    const missingWhatsAppVars = ["TEZSENDER_API_KEY"].filter(
+    // Only these two are needed to SEND. The WABA id (templates) and the
+    // app secret / verify token (status webhook) are reported separately so
+    // a missing webhook never looks like a broken integration.
+    const missingWhatsAppVars = ["META_WA_ACCESS_TOKEN", "META_WA_PHONE_NUMBER_ID"].filter(
       (key) => !String(process.env[key] || "").trim(),
     );
-    result.checks.whatsapp = missingWhatsAppVars.length
-      ? { status: "WARN", message: `WHATSAPP_ENABLED=true but missing: ${missingWhatsAppVars.join(", ")}` }
-      : { status: "UP", message: "Configured" };
+    const optionalMissing = [
+      "META_WA_BUSINESS_ACCOUNT_ID",
+      "META_WA_APP_SECRET",
+      "META_WA_WEBHOOK_VERIFY_TOKEN",
+    ].filter((key) => !String(process.env[key] || "").trim());
+
+    if (missingWhatsAppVars.length) {
+      result.checks.whatsapp = {
+        status: "WARN",
+        message: `WHATSAPP_ENABLED=true but missing: ${missingWhatsAppVars.join(", ")}`,
+      };
+    } else if (optionalMissing.length) {
+      result.checks.whatsapp = {
+        status: "UP",
+        message: `Sending configured; degraded features missing: ${optionalMissing.join(", ")}`,
+      };
+    } else {
+      result.checks.whatsapp = { status: "UP", message: "Configured (Meta Cloud API)" };
+    }
   }
 
   return result;

@@ -36,6 +36,10 @@ export const globalApiRateLimiter = createRateLimiter({
   max: GLOBAL_RATE_LIMIT_MAX(),
   keyGenerator: byIp,
   message: "Too many requests from this IP. Please retry shortly.",
+  // Meta delivers status callbacks in bursts from a small pool of IPs and
+  // disables a webhook that keeps returning non-2xx, so throttling it would
+  // cost us delivery tracking. The endpoint is protected by its HMAC instead.
+  skip: (req) => req.path.startsWith("/api/whatsapp/webhook"),
 });
 
 export const authRouteRateLimiter = createRateLimiter({

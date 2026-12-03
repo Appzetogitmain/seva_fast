@@ -8,27 +8,41 @@ export function isWhatsAppEnabled() {
 }
 
 /**
- * Lazily reads Tezsender config from env on every call (mirrors
- * smsIndiaHubService's pattern) so credentials added at runtime (env reload,
- * process restart) are picked up without a stale cached singleton.
+ * Lazily reads Meta WhatsApp Cloud API config from env on every call so
+ * credentials added at runtime (env reload, process restart) are picked up
+ * without a stale cached singleton.
+ *
  * Returns null when disabled or incomplete — callers must treat that as
  * "gracefully skip", never throw into the caller's flow.
+ *
+ * Only phoneNumberId + accessToken are required to SEND. businessAccountId
+ * is required only for template management (list/submit), and appSecret +
+ * webhookVerifyToken only for the inbound status webhook, so their absence
+ * must not disable sending.
  */
 export function getWhatsAppConfig() {
   if (!isWhatsAppEnabled()) return null;
 
-  const apiKey = String(process.env.TEZSENDER_API_KEY || "").trim();
+  const accessToken = String(process.env.META_WA_ACCESS_TOKEN || "").trim();
+  const phoneNumberId = String(process.env.META_WA_PHONE_NUMBER_ID || "").trim();
 
-  if (!apiKey) {
+  if (!accessToken || !phoneNumberId) {
     return null;
   }
 
+  const graphVersion = String(process.env.META_WA_GRAPH_VERSION || "v23.0").trim();
+
   return {
-    apiKey,
-    baseUrl: String(process.env.TEZSENDER_API_BASE_URL || "https://tezsender.in/api")
-      .trim()
-      .replace(/\/+$/, ""),
-    timeoutMs: parseInt(process.env.TEZSENDER_SEND_TIMEOUT_MS || "15000", 10),
+    accessToken,
+    phoneNumberId,
+    businessAccountId: String(process.env.META_WA_BUSINESS_ACCOUNT_ID || "").trim(),
+    appId: String(process.env.META_WA_APP_ID || "").trim(),
+    appSecret: String(process.env.META_WA_APP_SECRET || "").trim(),
+    webhookVerifyToken: String(process.env.META_WA_WEBHOOK_VERIFY_TOKEN || "").trim(),
+    graphVersion,
+    baseUrl: `https://graph.facebook.com/${graphVersion}`,
+    defaultLanguage: String(process.env.META_WA_DEFAULT_LANGUAGE || "en").trim(),
+    timeoutMs: parseInt(process.env.META_WA_SEND_TIMEOUT_MS || "15000", 10),
   };
 }
 
@@ -36,8 +50,22 @@ export function isWhatsAppConfigured() {
   return getWhatsAppConfig() !== null;
 }
 
+/** Template management (list/submit) additionally needs the WABA id. */
+export function canManageTemplates() {
+  const config = getWhatsAppConfig();
+  return Boolean(config?.businessAccountId);
+}
+
+/** The status webhook is only mounted/verified when both of these are set. */
+export function isWebhookConfigured() {
+  const config = getWhatsAppConfig();
+  return Boolean(config?.appSecret && config?.webhookVerifyToken);
+}
+
 export default {
   isWhatsAppEnabled,
   getWhatsAppConfig,
   isWhatsAppConfigured,
+  canManageTemplates,
+  isWebhookConfigured,
 };

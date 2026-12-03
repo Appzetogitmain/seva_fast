@@ -60,6 +60,8 @@ export function createRateLimiter({
   max,
   keyGenerator,
   message = "Too many requests. Please try again later.",
+  // Optional predicate: return true to bypass this limiter for a request.
+  skip = null,
 }) {
   const safeWindowMs = Math.max(1000, Number(windowMs || 60000));
   const safeMax = Math.max(1, Number(max || 60));
@@ -67,6 +69,10 @@ export function createRateLimiter({
 
   return async (req, res, next) => {
     try {
+      if (typeof skip === "function" && skip(req)) {
+        return next();
+      }
+
       const keyPart = keyGenerator ? keyGenerator(req) : getClientIp(req);
       const bucket = Math.floor(nowMs() / safeWindowMs);
       const key = `rl:${namespace}:${hash(`${keyPart}:${bucket}`)}`;

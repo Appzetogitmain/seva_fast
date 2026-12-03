@@ -8,7 +8,9 @@ export const WHATSAPP_MESSAGE_TYPES = Object.freeze({
   WALLET_UPDATE: "wallet_update",
   PLAN_PURCHASED: "plan_purchased",
   BIRTHDAY_WISH: "birthday_wish",
+  BIRTHDAY_WISH_COUPON: "birthday_wish_coupon",
   CAMPAIGN: "campaign",
+  CAMPAIGN_IMAGE: "campaign_image",
   OTHER: "other",
 });
 

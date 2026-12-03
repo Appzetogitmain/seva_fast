@@ -5,8 +5,12 @@ export const WHATSAPP_MESSAGE_TYPES = [
   "out_for_delivery",
   "order_delivered",
   "order_cancelled",
+  "wallet_update",
+  "plan_purchased",
   "birthday_wish",
+  "birthday_wish_coupon",
   "campaign",
+  "campaign_image",
   "other",
 ];
 
@@ -79,6 +83,24 @@ const whatsappMessageSchema = new mongoose.Schema(
       index: true,
     },
     failureReason: {
+      type: String,
+      default: "",
+    },
+    // Meta's numeric error code (e.g. 131047 re-engagement, 132001 missing
+    // template) — kept so admins can tell a throttle from a bad template.
+    metaErrorCode: {
+      type: Number,
+      default: null,
+    },
+    // The copy as the customer saw it, with placeholders filled in. Meta
+    // only returns a wamid, so without this there would be no record of
+    // what was actually sent.
+    renderedText: {
+      type: String,
+      default: "",
+    },
+    // Conversation billing category Meta reported for this send.
+    conversationCategory: {
       type: String,
       default: "",
     },

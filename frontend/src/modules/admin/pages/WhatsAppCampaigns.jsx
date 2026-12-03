@@ -272,7 +272,7 @@ const WhatsAppCampaigns = () => {
             return 'WhatsApp is disabled (WHATSAPP_ENABLED=false). Campaigns will be created but sends will fail until it is enabled.';
         }
         if (!configStatus.configured) {
-            return 'WhatsApp is enabled but not fully configured (missing Tezsender API key). Sends will fail until it is set.';
+            return 'WhatsApp is enabled but not fully configured (missing META_WA_ACCESS_TOKEN or META_WA_PHONE_NUMBER_ID). Sends will fail until they are set.';
         }
         return null;
     }, [configStatus]);
@@ -281,10 +281,10 @@ const WhatsAppCampaigns = () => {
         <div className="ds-section-spacing">
             <PageHeader
                 title="WhatsApp Campaigns"
-                description="Send text or image WhatsApp broadcasts to your customers via Tezsender."
+                description="Send text or image WhatsApp broadcasts to your customers via the official Meta WhatsApp Cloud API."
                 badge={
                     <Badge variant="success" className="ds-badge ds-badge-success">
-                        Tezsender
+                        Meta Cloud API
                     </Badge>
                 }
                 actions={
@@ -551,7 +551,9 @@ const WhatsAppCampaigns = () => {
                                     <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" disabled={isUploadingImage} />
                                 </label>
                             )}
-                            <p className="ds-caption text-slate-400">Sent via Tezsender's image API. Max 10MB.</p>
+                            <p className="ds-caption text-slate-400">
+                                Sent as the header image of the approved "campaign_image" template. Max 10MB.
+                            </p>
                         </div>
                     )}
 

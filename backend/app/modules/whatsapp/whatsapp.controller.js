@@ -6,7 +6,17 @@ import Customer from "../../models/customer.js";
 import { createCampaignSchema, updateTemplateSchema, validateSchema } from "../../validation/whatsappValidation.js";
 import { dispatchCampaign } from "./whatsappCampaign.service.js";
 import { listEffectiveTemplates } from "./whatsapp.templates.js";
-import { getWhatsAppConfig, isWhatsAppEnabled } from "../../config/whatsapp.js";
+import {
+  submitTemplateToMeta,
+  submitAllTemplates,
+  syncTemplatesFromMeta,
+} from "./whatsapp.metaTemplates.js";
+import {
+  getWhatsAppConfig,
+  isWhatsAppEnabled,
+  canManageTemplates,
+  isWebhookConfigured,
+} from "../../config/whatsapp.js";
 import { uploadToCloudinary } from "../../services/mediaService.js";
 import logger from "../../services/logger.js";
 
@@ -16,9 +26,15 @@ export const getWhatsAppConfigStatus = async (req, res) => {
   try {
     const config = getWhatsAppConfig();
     return handleResponse(res, 200, "WhatsApp config status", {
+      provider: "meta_cloud_api",
       enabled: isWhatsAppEnabled(),
       configured: Boolean(config),
-      apiKeySet: Boolean(config?.apiKey),
+      accessTokenSet: Boolean(config?.accessToken),
+      phoneNumberId: config?.phoneNumberId || "",
+      businessAccountId: config?.businessAccountId || "",
+      canManageTemplates: canManageTemplates(),
+      webhookConfigured: isWebhookConfigured(),
+      graphVersion: config?.graphVersion || "",
       baseUrl: config?.baseUrl || "",
     });
   } catch (error) {
@@ -178,13 +194,21 @@ export const updateWhatsAppTemplate = async (req, res) => {
     }
     const payload = validateSchema(updateTemplateSchema, req.body);
 
+    // Meta approves the exact body text, so this only saves a DRAFT. It has
+    // no effect on what customers receive until it is submitted and approved
+    // (POST /templates/:messageType/submit, then /templates/sync).
     const template = await WhatsAppTemplate.findOneAndUpdate(
       { messageType },
-      { $set: { text: payload.text, updatedBy: req.user?.id || null } },
+      { $set: { text: payload.text, updatedBy: req.user?.id || null, metaStatus: "NOT_SUBMITTED" } },
       { new: true, upsert: true, setDefaultsOnInsert: true },
     );
 
-    return handleResponse(res, 200, "Template updated", template);
+    return handleResponse(
+      res,
+      200,
+      "Draft saved. Submit it to Meta for approval before it goes live.",
+      template,
+    );
   } catch (error) {
     return handleResponse(res, error.statusCode || 500, error.message);
   }
@@ -200,6 +224,45 @@ export const resetWhatsAppTemplate = async (req, res) => {
     return handleResponse(res, 200, "Template reset to default");
   } catch (error) {
     return handleResponse(res, 500, error.message);
+  }
+};
+
+/** Submits one template's draft to Meta for approval. */
+export const submitTemplate = async (req, res) => {
+  try {
+    const { messageType } = req.params;
+    if (!WHATSAPP_TEMPLATE_TYPES.includes(messageType)) {
+      return handleResponse(res, 400, "Unknown template type");
+    }
+    const result = await submitTemplateToMeta(messageType, {
+      language: req.body?.language || "en",
+    });
+    return handleResponse(res, 200, "Template submitted to Meta for approval", result);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+/** Bootstrap: submits every template Meta does not already have. */
+export const submitAllTemplatesToMeta = async (req, res) => {
+  try {
+    const results = await submitAllTemplates({ language: req.body?.language || "en" });
+    return handleResponse(res, 200, "Templates submitted to Meta", results);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+/**
+ * Pulls approval state back from Meta. Approved drafts are promoted to
+ * approvedText here — this is the call that makes new copy go live.
+ */
+export const syncTemplates = async (req, res) => {
+  try {
+    const results = await syncTemplatesFromMeta();
+    return handleResponse(res, 200, "Templates synced from Meta", results);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
   }
 };
 
@@ -242,5 +305,8 @@ export default {
   listWhatsAppTemplates,
   updateWhatsAppTemplate,
   resetWhatsAppTemplate,
+  submitTemplate,
+  submitAllTemplatesToMeta,
+  syncTemplates,
   listWhatsAppMessages,
 };

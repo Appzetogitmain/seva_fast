@@ -2,8 +2,8 @@ import Order from "../../models/order.js";
 import Customer from "../../models/customer.js";
 import WhatsAppMessage from "../../models/whatsappMessage.js";
 import { isValidE164Phone, normalizePhoneNumber, maskPhone } from "../../utils/phone.js";
-import { sendWhatsAppTextMessage } from "./whatsapp.service.js";
-import { getTemplateForType, renderTemplate } from "./whatsapp.templates.js";
+import { sendWhatsAppTemplateMessage } from "./whatsapp.service.js";
+import { buildTemplateComponents } from "./whatsapp.templates.js";
 import { WHATSAPP_MESSAGE_TYPES, ORDER_EVENT_TO_WHATSAPP_MESSAGE_TYPE } from "./whatsapp.constants.js";
 import { NOTIFICATION_EVENTS } from "../notifications/notification.constants.js";
 import { getWhatsAppConfig } from "../../config/whatsapp.js";
@@ -24,8 +24,12 @@ function formatShortDate(date) {
  * the unique index on dedupeKey), then attempts the send. Every branch below
  * only ever updates the WhatsAppMessage row and logs — it never throws back
  * to the caller, so a WhatsApp outage can't affect order/birthday flows.
+ *
+ * All business-initiated sends go out as Meta-approved templates; `vars`
+ * are the named placeholder values, converted to Meta's positional
+ * parameters by buildTemplateComponents().
  */
-async function recordAndSend({ customerId, phone: rawPhone, messageType, dedupeKey, relatedOrder, message }) {
+async function recordAndSend({ customerId, phone: rawPhone, messageType, dedupeKey, relatedOrder, vars = {}, imageUrl = "" }) {
   // Some existing customer records predate phone normalization and are
   // still stored as bare 10-digit numbers — normalize here so those
   // customers aren't silently skipped for every WhatsApp notification.
@@ -54,36 +58,65 @@ async function recordAndSend({ customerId, phone: rawPhone, messageType, dedupeK
     return;
   }
 
-  if (!isValidE164Phone(phone)) {
-    await WhatsAppMessage.updateOne(
+  const fail = (reason) =>
+    WhatsAppMessage.updateOne(
       { _id: record._id },
-      { $set: { status: "failed", failureReason: "Invalid or missing WhatsApp-compatible phone number" } },
+      { $set: { status: "failed", failureReason: reason } },
     );
+
+  if (!isValidE164Phone(phone)) {
+    await fail("Invalid or missing WhatsApp-compatible phone number");
     return;
   }
 
   if (!getWhatsAppConfig()) {
-    await WhatsAppMessage.updateOne(
-      { _id: record._id },
-      { $set: { status: "failed", failureReason: "WhatsApp is not configured" } },
-    );
+    await fail("WhatsApp is not configured");
+    return;
+  }
+
+  const built = await buildTemplateComponents(messageType, vars, { imageUrl });
+  if (!built) {
+    await fail(`No WhatsApp template configured for ${messageType}`);
     return;
   }
 
   try {
-    const result = await sendWhatsAppTextMessage({ to: phone, message });
+    const result = await sendWhatsAppTemplateMessage({
+      to: phone,
+      templateName: built.templateName,
+      languageCode: built.languageCode,
+      components: built.components,
+    });
+
     await WhatsAppMessage.updateOne(
       { _id: record._id },
-      { $set: { status: "sent", waMessageId: result.waMessageId, sentAt: new Date() } },
+      {
+        $set: {
+          status: "sent",
+          waMessageId: result.waMessageId,
+          templateName: built.templateName,
+          languageCode: built.languageCode,
+          renderedText: built.renderedText,
+          sentAt: new Date(),
+        },
+      },
     );
   } catch (error) {
     await WhatsAppMessage.updateOne(
       { _id: record._id },
-      { $set: { status: "failed", failureReason: error.message } },
+      {
+        $set: {
+          status: "failed",
+          failureReason: error.message,
+          templateName: built.templateName,
+          metaErrorCode: error.metaCode || null,
+        },
+      },
     );
     logger.error("WhatsApp automated message send failed", {
       messageType,
       phone: maskPhone(phone),
+      metaCode: error.metaCode,
       message: error.message,
     });
   }
@@ -96,9 +129,6 @@ async function handleOrderEvent(eventType, payload) {
   const orderId = String(payload.orderId || "").trim();
   if (!orderId) return;
 
-  const template = await getTemplateForType(messageType);
-  if (!template) return;
-
   const order = await Order.findOne({ orderId })
     .select("orderId customer address pricing paymentBreakdown status orderStatus")
     .populate("customer", "name phone")
@@ -106,25 +136,18 @@ async function handleOrderEvent(eventType, payload) {
 
   if (!order || !order.customer) return;
 
-  const customerName = order.customer.name || "Customer";
-  const phone = order.customer.phone || order.address?.phone || "";
-  const amount = formatAmount(order.paymentBreakdown?.grandTotal || order.pricing?.total || 0);
-  const status = order.orderStatus || order.status || "";
-
-  const message = renderTemplate(template, {
-    name: customerName,
-    orderNumber: order.orderId,
-    amount,
-    status,
-  });
-
   await recordAndSend({
     customerId: order.customer._id,
-    phone,
+    phone: order.customer.phone || order.address?.phone || "",
     messageType,
     dedupeKey: `order:${order.orderId}:${messageType}`,
     relatedOrder: order._id,
-    message,
+    vars: {
+      name: order.customer.name || "Customer",
+      orderNumber: order.orderId,
+      amount: formatAmount(order.paymentBreakdown?.grandTotal || order.pricing?.total || 0),
+      status: order.orderStatus || order.status || "",
+    },
   });
 }
 
@@ -139,25 +162,10 @@ async function handleWalletEvent(payload) {
   const customerId = payload.customerId || payload.userId;
   if (!customerId) return;
 
-  const template = await getTemplateForType(WHATSAPP_MESSAGE_TYPES.WALLET_UPDATE);
-  if (!template) return;
-
   const customer = await Customer.findById(customerId).select("name phone").lean();
   if (!customer) return;
 
   const data = payload.data || {};
-  const amount = formatAmount(data.amount);
-  const direction = data.direction === "debited" ? "debited from" : "credited to";
-  const balance = formatAmount(data.balance);
-  const reason = data.reason || "Wallet update";
-
-  const message = renderTemplate(template, {
-    name: customer.name || "Customer",
-    amount,
-    direction,
-    reason,
-    balance,
-  });
 
   await recordAndSend({
     customerId: customer._id,
@@ -165,7 +173,13 @@ async function handleWalletEvent(payload) {
     messageType: WHATSAPP_MESSAGE_TYPES.WALLET_UPDATE,
     dedupeKey: data.dedupeKey || `wallet:${customerId}:${Date.now()}`,
     relatedOrder: payload.orderObjectId || null,
-    message,
+    vars: {
+      name: customer.name || "Customer",
+      amount: formatAmount(data.amount),
+      direction: data.direction === "debited" ? "debited from" : "credited to",
+      reason: data.reason || "Wallet update",
+      balance: formatAmount(data.balance),
+    },
   });
 }
 
@@ -178,9 +192,6 @@ async function handlePlanPurchaseEvent(payload) {
   const customerId = payload.customerId || payload.userId;
   if (!customerId) return;
 
-  const template = await getTemplateForType(WHATSAPP_MESSAGE_TYPES.PLAN_PURCHASED);
-  if (!template) return;
-
   const customer = await Customer.findById(customerId).select("name phone").lean();
   if (!customer) return;
 
@@ -189,46 +200,42 @@ async function handlePlanPurchaseEvent(payload) {
     ? data.features.join(", ")
     : "see app for details";
 
-  const message = renderTemplate(template, {
-    name: customer.name || "Customer",
-    planName: data.planName || "your",
-    amount: formatAmount(data.amount),
-    validityDays: data.validityDays || "",
-    expiryDate: data.expiryDate ? formatShortDate(data.expiryDate) : "",
-    features,
-  });
-
   await recordAndSend({
     customerId: customer._id,
     phone: customer.phone,
     messageType: WHATSAPP_MESSAGE_TYPES.PLAN_PURCHASED,
     dedupeKey: data.dedupeKey || `plan:${customerId}:${Date.now()}`,
     relatedOrder: null,
-    message,
+    vars: {
+      name: customer.name || "Customer",
+      planName: data.planName || "your",
+      amount: formatAmount(data.amount),
+      validityDays: data.validityDays || "",
+      expiryDate: data.expiryDate ? formatShortDate(data.expiryDate) : "",
+      features,
+    },
   });
 }
 
+/**
+ * A Meta template's parameter count is fixed at approval time, so the
+ * coupon variant is a separate approved template rather than text appended
+ * at runtime. Coupon issuance stays best-effort: if it fails we fall back
+ * to the plain birthday template instead of dropping the wish entirely.
+ */
 async function handleBirthdayEvent(payload) {
   const customerId = payload.userId || payload.customerId;
   if (!customerId) return;
-
-  const template = await getTemplateForType(WHATSAPP_MESSAGE_TYPES.BIRTHDAY_WISH);
-  if (!template) return;
 
   const customer = await Customer.findById(customerId).select("name phone").lean();
   if (!customer) return;
 
   const year = payload.birthdayYear || new Date().getFullYear();
-  let message = renderTemplate(template, { name: customer.name || "there" });
+  const name = customer.name || "there";
 
-  // Coupon issuance is a best-effort add-on — never let it block the wish
-  // itself (no birthday template configured, a transient DB error, etc.
-  // should all still result in a plain "Happy Birthday" message going out).
+  let coupon = null;
   try {
-    const coupon = await issueBirthdayCoupon(customer, year);
-    if (coupon) {
-      message += ` \u{1F381} Here's a birthday gift: use code ${coupon.code} for ${formatCouponDiscountLabel(coupon)} on your next order, valid till ${formatShortDate(coupon.validTill)}.`;
-    }
+    coupon = await issueBirthdayCoupon(customer, year);
   } catch (error) {
     logger.error("Failed to issue birthday coupon", {
       customerId: String(customer._id),
@@ -237,13 +244,25 @@ async function handleBirthdayEvent(payload) {
     });
   }
 
+  const messageType = coupon
+    ? WHATSAPP_MESSAGE_TYPES.BIRTHDAY_WISH_COUPON
+    : WHATSAPP_MESSAGE_TYPES.BIRTHDAY_WISH;
+
   await recordAndSend({
     customerId: customer._id,
     phone: customer.phone,
-    messageType: WHATSAPP_MESSAGE_TYPES.BIRTHDAY_WISH,
+    messageType,
+    // Keyed on the year, not the variant, so a retry can't send both.
     dedupeKey: `birthday:${customer._id}:${year}`,
     relatedOrder: null,
-    message,
+    vars: coupon
+      ? {
+          name,
+          couponCode: coupon.code,
+          discount: formatCouponDiscountLabel(coupon),
+          validTill: formatShortDate(coupon.validTill),
+        }
+      : { name },
   });
 }
 

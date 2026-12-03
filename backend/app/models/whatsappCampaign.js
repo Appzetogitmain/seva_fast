@@ -34,15 +34,18 @@ const whatsappCampaignSchema = new mongoose.Schema(
       enum: WHATSAPP_CAMPAIGN_TYPES,
       default: "announcement",
     },
-    // "text" -> sent via Tezsender's send-text API, message is the body.
-    // "image" -> sent via send-image, message is the caption, imageUrl required.
+    // "text"  -> sent via the approved "campaign_text" Meta template.
+    // "image" -> sent via "campaign_image", an IMAGE-header template with
+    //            the same body; imageUrl becomes the header media.
     contentType: {
       type: String,
       enum: WHATSAPP_CAMPAIGN_CONTENT_TYPES,
       default: "text",
     },
-    // Plain text body (contentType: "text") or image caption (contentType:
-    // "image"). Supports a {name} placeholder, filled in per-recipient at send time.
+    // The admin-authored campaign copy. It is passed to Meta as the
+    // {message} parameter of the approved campaign template (the recipient's
+    // name fills {name}). Meta forbids newlines in a parameter value, so
+    // multi-line copy is flattened to a single line at send time.
     message: {
       type: String,
       required: true,
