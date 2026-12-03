@@ -46,6 +46,16 @@ export function getWhatsAppConfig() {
   };
 }
 
+/**
+ * Whether to block sends against templates we have not recorded as APPROVED.
+ * On by default: Meta would reject them anyway, and failing locally gives a
+ * far clearer reason. Set false if templates are managed outside this app
+ * (created by hand in WhatsApp Manager and never synced).
+ */
+export function requireApprovedTemplate() {
+  return parseBool(process.env.WHATSAPP_REQUIRE_APPROVED_TEMPLATE, true);
+}
+
 export function isWhatsAppConfigured() {
   return getWhatsAppConfig() !== null;
 }
@@ -66,6 +76,7 @@ export default {
   isWhatsAppEnabled,
   getWhatsAppConfig,
   isWhatsAppConfigured,
+  requireApprovedTemplate,
   canManageTemplates,
   isWebhookConfigured,
 };

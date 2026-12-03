@@ -6,7 +6,7 @@ import { sendWhatsAppTemplateMessage } from "./whatsapp.service.js";
 import { buildTemplateComponents } from "./whatsapp.templates.js";
 import { WHATSAPP_MESSAGE_TYPES, ORDER_EVENT_TO_WHATSAPP_MESSAGE_TYPE } from "./whatsapp.constants.js";
 import { NOTIFICATION_EVENTS } from "../notifications/notification.constants.js";
-import { getWhatsAppConfig } from "../../config/whatsapp.js";
+import { getWhatsAppConfig, requireApprovedTemplate } from "../../config/whatsapp.js";
 import { issueBirthdayCoupon, formatCouponDiscountLabel } from "../../services/birthdayCouponService.js";
 import logger from "../../services/logger.js";
 
@@ -77,6 +77,16 @@ async function recordAndSend({ customerId, phone: rawPhone, messageType, dedupeK
   const built = await buildTemplateComponents(messageType, vars, { imageUrl });
   if (!built) {
     await fail(`No WhatsApp template configured for ${messageType}`);
+    return;
+  }
+
+  // Meta rejects a send against a template it has not approved, so stop here
+  // with a reason an admin can act on rather than a generic Graph API error.
+  if (!built.approved && requireApprovedTemplate()) {
+    await fail(
+      `Meta has not approved template "${built.templateName}" yet (${built.metaStatus}). ` +
+        "Submit it and run a template sync.",
+    );
     return;
   }
 
