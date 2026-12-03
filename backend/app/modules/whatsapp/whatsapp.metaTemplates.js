@@ -118,10 +118,38 @@ export async function submitTemplateToMeta(messageType, { language = "en" } = {}
     result = response.data || {};
   } catch (error) {
     const mapped = mapError(error, "Template submission failed");
-    // 2388023 / "template name already exists" — treat as a no-op success so
-    // re-running the bootstrap is safe; the sync below will pull its state.
-    if (mapped.metaCode === 2388023 || /already exists/i.test(mapped.message)) {
-      logger.info("WhatsApp template already exists at Meta, skipping create", { messageType, name });
+
+    // Meta reports an existing template two different ways depending on
+    // whether the name or the name+language pair already exists. Both mean
+    // "nothing to do", so re-running the bootstrap stays safe and quiet —
+    // the sync afterwards pulls the real state.
+    const alreadyPresent =
+      mapped.metaCode === 2388023 ||
+      /already exists/i.test(mapped.message) ||
+      /already\s+\w+\s+content for this template/i.test(mapped.message);
+
+    // A category mismatch means Meta auto-recategorized the template on
+    // approval (it does this for anything it judges non-transactional).
+    // Surface it as actionable rather than a bare API error.
+    const categoryMismatch = /category\s+\w+\s+doesn.t match/i.test(mapped.message);
+    if (categoryMismatch) {
+      const actual = /already associated with this template,\s*(\w+)/i.exec(mapped.message)?.[1];
+      logger.warn("WhatsApp template category differs from Meta's", {
+        messageType,
+        name,
+        ours: entry.category,
+        meta: actual || "unknown",
+      });
+      const err = new Error(
+        `Meta has this template as ${actual || "a different category"}, not ${entry.category}. ` +
+          `Update category for "${messageType}" in whatsapp.templates.js to match, or delete the template at Meta and resubmit.`,
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (alreadyPresent) {
+      logger.info("WhatsApp template already present at Meta, skipping create", { messageType, name });
       await WhatsAppTemplate.updateOne(
         { messageType },
         { $set: { metaTemplateName: name, metaCategory: entry.category, metaLanguage: language }, $setOnInsert: { text } },

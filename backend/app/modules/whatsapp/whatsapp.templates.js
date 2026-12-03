@@ -77,7 +77,10 @@ export const TEMPLATE_MAP = {
   [WHATSAPP_MESSAGE_TYPES.BIRTHDAY_WISH]: {
     envKey: "WHATSAPP_TEMPLATE_BIRTHDAY_WISH",
     metaName: "birthday_wish",
-    category: "UTILITY",
+    // Meta auto-recategorized this to MARKETING on approval — a birthday
+    // greeting is not transactional. Submitting it as UTILITY now fails with
+    // a category-mismatch error, and it counts against marketing limits.
+    category: "MARKETING",
     default: "Happy Birthday {name}! Wishing you a wonderful day from all of us at SevaFast.",
     label: "Birthday Wish",
   },
@@ -185,15 +188,26 @@ export function getMetaTemplateName(messageType) {
   return String(process.env[envKey] || entry.metaName).trim();
 }
 
-export async function getTemplateForType(messageType) {
+/**
+ * Single read returning both the copy to send and Meta's review state, so
+ * callers can refuse to send against a template Meta has not approved
+ * instead of burning an API call on a guaranteed rejection.
+ */
+export async function resolveTemplate(messageType) {
   const entry = TEMPLATE_MAP[messageType];
   if (!entry) return null;
 
+  let metaStatus = "NOT_SUBMITTED";
+  let approvedText = "";
+
   try {
     const dbTemplate = await WhatsAppTemplate.findOne({ messageType }).lean();
-    // Only approved copy may be sent — a freshly edited draft that Meta has
-    // not approved yet must not change what customers actually receive.
-    if (dbTemplate?.approvedText) return dbTemplate.approvedText;
+    if (dbTemplate) {
+      metaStatus = dbTemplate.metaStatus || "NOT_SUBMITTED";
+      // Only approved copy may be sent — a freshly edited draft that Meta has
+      // not approved yet must not change what customers actually receive.
+      approvedText = dbTemplate.approvedText || "";
+    }
   } catch (error) {
     logger.error("Failed to read WhatsApp template from database, falling back", {
       messageType,
@@ -201,7 +215,16 @@ export async function getTemplateForType(messageType) {
     });
   }
 
-  return envOrDefault(entry.envKey, entry.default);
+  return {
+    text: approvedText || envOrDefault(entry.envKey, entry.default),
+    metaStatus,
+    approved: metaStatus === "APPROVED",
+  };
+}
+
+export async function getTemplateForType(messageType) {
+  const resolved = await resolveTemplate(messageType);
+  return resolved ? resolved.text : null;
 }
 
 /**
@@ -214,8 +237,9 @@ export async function buildTemplateComponents(messageType, vars = {}, options = 
   if (!entry) return null;
 
   const config = getWhatsAppConfig();
-  const text = await getTemplateForType(messageType);
-  if (!text) return null;
+  const resolved = await resolveTemplate(messageType);
+  if (!resolved?.text) return null;
+  const { text } = resolved;
 
   const placeholders = extractPlaceholders(text);
   const components = [];
@@ -241,6 +265,8 @@ export async function buildTemplateComponents(messageType, vars = {}, options = 
     templateName: getMetaTemplateName(messageType),
     languageCode: options.languageCode || config?.defaultLanguage || "en",
     components,
+    metaStatus: resolved.metaStatus,
+    approved: resolved.approved,
     // Rendered copy, stored on the tracking row so admins can see exactly
     // what each customer received without re-resolving the template.
     renderedText: renderTemplate(text, vars),
@@ -297,6 +323,7 @@ export function renderTemplate(template, vars = {}) {
 
 export default {
   TEMPLATE_MAP,
+  resolveTemplate,
   extractPlaceholders,
   toMetaBody,
   exampleValuesFor,

@@ -3,7 +3,7 @@ import WhatsAppCampaign from "../../models/whatsappCampaign.js";
 import WhatsAppMessage from "../../models/whatsappMessage.js";
 import { isValidE164Phone, normalizePhoneNumber, maskPhone } from "../../utils/phone.js";
 import { sendWhatsAppTemplateMessage } from "./whatsapp.service.js";
-import { getWhatsAppConfig } from "../../config/whatsapp.js";
+import { getWhatsAppConfig, requireApprovedTemplate } from "../../config/whatsapp.js";
 import { WHATSAPP_MESSAGE_TYPES } from "./whatsapp.constants.js";
 import { buildTemplateComponents } from "./whatsapp.templates.js";
 import logger from "../../services/logger.js";
@@ -98,6 +98,19 @@ async function sendToRecipient(campaign, recipient, messageType) {
     await WhatsAppMessage.updateOne(
       { _id: record._id },
       { $set: { status: "failed", failureReason: "No approved campaign template available" } },
+    );
+    return "failed";
+  }
+
+  if (!built.approved && requireApprovedTemplate()) {
+    await WhatsAppMessage.updateOne(
+      { _id: record._id },
+      {
+        $set: {
+          status: "failed",
+          failureReason: `Meta has not approved template "${built.templateName}" yet (${built.metaStatus}).`,
+        },
+      },
     );
     return "failed";
   }
