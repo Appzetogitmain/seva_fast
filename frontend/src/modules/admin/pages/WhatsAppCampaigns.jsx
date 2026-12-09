@@ -595,6 +595,16 @@ const WhatsAppCampaigns = () => {
                                     </button>
                                 ))}
                             </div>
+                            {/*
+                              * Campaigns send on a MARKETING template, Meta's
+                              * most expensive category, and bill per recipient.
+                              * Say so at the point the audience is chosen.
+                              */}
+                            <p className="ds-caption text-rose-500">
+                                {form.audienceType === 'all'
+                                    ? 'Charged per recipient at Meta’s marketing rate — sending to every customer is the most expensive option.'
+                                    : 'Charged per recipient at Meta’s marketing rate.'}
+                            </p>
                         </div>
                         <div className="space-y-2">
                             <label className="ds-label">Schedule</label>

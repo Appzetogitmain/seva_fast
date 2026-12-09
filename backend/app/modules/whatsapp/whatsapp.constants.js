@@ -11,6 +11,12 @@ export const WHATSAPP_MESSAGE_TYPES = Object.freeze({
   BIRTHDAY_WISH_COUPON: "birthday_wish_coupon",
   CAMPAIGN: "campaign",
   CAMPAIGN_IMAGE: "campaign_image",
+  // v2 campaign templates: same parameters, but only a minimal wrapper
+  // around the admin's own copy. Submitted alongside v1 so campaigns keep
+  // sending on the approved v1 while Meta reviews these; the campaign
+  // service switches over on its own once Meta approves them.
+  CAMPAIGN_V2: "campaign_v2",
+  CAMPAIGN_IMAGE_V2: "campaign_image_v2",
   OTHER: "other",
 });
 

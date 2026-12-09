@@ -4,8 +4,7 @@ import WhatsAppMessage from "../../models/whatsappMessage.js";
 import { isValidE164Phone, normalizePhoneNumber, maskPhone } from "../../utils/phone.js";
 import { sendWhatsAppTemplateMessage } from "./whatsapp.service.js";
 import { getWhatsAppConfig, requireApprovedTemplate } from "../../config/whatsapp.js";
-import { WHATSAPP_MESSAGE_TYPES } from "./whatsapp.constants.js";
-import { buildTemplateComponents } from "./whatsapp.templates.js";
+import { buildTemplateComponents, resolveCampaignMessageType } from "./whatsapp.templates.js";
 import logger from "../../services/logger.js";
 
 /**
@@ -236,10 +235,10 @@ export async function dispatchCampaign(campaignId) {
     return null;
   }
 
-  const messageType =
-    campaign.contentType === "image" && campaign.imageUrl
-      ? WHATSAPP_MESSAGE_TYPES.CAMPAIGN_IMAGE
-      : WHATSAPP_MESSAGE_TYPES.CAMPAIGN;
+  // Prefers the v2 (short-wrapper) template, falling back to v1 while Meta
+  // still has v2 under review, so a pending template never blocks a send.
+  const hasImage = campaign.contentType === "image" && Boolean(campaign.imageUrl);
+  const messageType = await resolveCampaignMessageType(hasImage);
 
   try {
     const totalRecipientCount = await countRecipients(campaign);

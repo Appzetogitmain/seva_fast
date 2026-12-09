@@ -9,6 +9,7 @@ import {
     HiOutlineArrowPath,
     HiOutlineCloudArrowUp,
     HiOutlineCheckBadge,
+    HiOutlineCurrencyRupee,
 } from 'react-icons/hi2';
 import { adminApi } from '../services/adminApi';
 
@@ -30,6 +31,36 @@ const META_STATUS_LABEL = {
     PAUSED: 'Paused',
     DISABLED: 'Disabled',
     NOT_SUBMITTED: 'Not submitted',
+};
+
+/**
+ * Meta bills per message DELIVERED, by template category — creating or
+ * approving a template is free, so the cost an admin should weigh is which
+ * category they send on, and to how many people.
+ *
+ * MARKETING is the paid, expensive one: promotions and campaigns. UTILITY
+ * (order/wallet/plan updates the customer asked for by transacting) is
+ * billed at a lower rate, and SERVICE replies inside the customer-initiated
+ * 24h window are free. Exact rates vary by country and change over time —
+ * WhatsApp Manager > Billing has the live rate card — so we label relative
+ * cost rather than quoting a number that would silently go stale.
+ */
+const CATEGORY_COST = {
+    MARKETING: {
+        variant: 'danger',
+        badge: 'Expensive',
+        note: 'Billed at the highest rate. Charged per recipient, so a campaign to every customer is the costliest thing this panel can do.',
+    },
+    UTILITY: {
+        variant: 'success',
+        badge: 'Lower cost',
+        note: 'Billed at a lower rate than marketing. Triggered one at a time by a real order or wallet event.',
+    },
+    AUTHENTICATION: {
+        variant: 'warning',
+        badge: 'Low cost',
+        note: 'Billed at the authentication rate, for one-time passcodes.',
+    },
 };
 
 const SAMPLE_VARS = {
@@ -62,6 +93,7 @@ const TemplateCard = ({ template, onSave, onReset, onSubmit, savingType }) => {
     const isDirty = text !== initialText;
     const isSaving = savingType === template.messageType;
     const metaStatus = template.metaStatus || 'NOT_SUBMITTED';
+    const cost = CATEGORY_COST[template.metaCategory];
     const isLive = metaStatus === 'APPROVED' && !template.hasPendingEdit;
 
     useEffect(() => {
@@ -79,6 +111,9 @@ const TemplateCard = ({ template, onSave, onReset, onSubmit, savingType }) => {
                     <p className="ds-caption text-slate-400 mt-0.5">
                         Meta template: <span className="font-mono">{template.metaTemplateName}</span> · {template.metaCategory}
                     </p>
+                    {cost && (
+                        <p className="ds-caption text-slate-400 mt-0.5">{cost.note}</p>
+                    )}
                     {template.messageType === 'birthday_wish' && (
                         <p className="ds-caption text-slate-400 mt-0.5">
                             Sent when no birthday coupon could be issued. When one is issued, the separate
@@ -86,12 +121,23 @@ const TemplateCard = ({ template, onSave, onReset, onSubmit, savingType }) => {
                         </p>
                     )}
                 </div>
-                <Badge
-                    variant={META_STATUS_VARIANT[metaStatus] || 'gray'}
-                    className="text-[9px] font-black uppercase"
-                >
-                    {META_STATUS_LABEL[metaStatus] || metaStatus}
-                </Badge>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {cost && (
+                        <Badge
+                            variant={cost.variant}
+                            className="text-[9px] font-black uppercase"
+                            title={cost.note}
+                        >
+                            {cost.badge}
+                        </Badge>
+                    )}
+                    <Badge
+                        variant={META_STATUS_VARIANT[metaStatus] || 'gray'}
+                        className="text-[9px] font-black uppercase"
+                    >
+                        {META_STATUS_LABEL[metaStatus] || metaStatus}
+                    </Badge>
+                </div>
             </div>
 
             {template.metaRejectedReason && (
@@ -303,7 +349,7 @@ const WhatsAppTemplates = () => {
         <div className="ds-section-spacing">
             <PageHeader
                 title="WhatsApp Templates"
-                description="Automated messages for order events, wallet, plans and birthdays. Meta must approve each template before it can be sent, so edits go live only after approval."
+                description="Automated messages for order events, wallet, plans and birthdays. Meta must approve each template before it can be sent, so edits go live only after approval. Approving templates is free; Meta charges per message delivered."
                 badge={
                     <Badge variant="success" className="ds-badge ds-badge-success">
                         Meta Cloud API
@@ -341,6 +387,39 @@ const WhatsAppTemplates = () => {
                     </div>
                 </Card>
             )}
+
+            {/* What actually costs money, so an admin can see it before sending. */}
+            <Card className="ds-card-compact">
+                <div className="flex gap-3 items-start">
+                    <HiOutlineCurrencyRupee className="ds-icon-lg text-slate-400 flex-shrink-0" />
+                    <div className="space-y-1.5">
+                        <p className="ds-body text-slate-700">
+                            Creating, editing and approving templates is <span className="font-bold">free</span>, however
+                            many you add. Meta charges <span className="font-bold">per message delivered</span>, at a rate
+                            that depends on the template&apos;s category and the recipient&apos;s country.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                            <span className="flex items-center gap-1.5">
+                                <Badge variant="danger" className="text-[9px] font-black uppercase">Expensive</Badge>
+                                <span className="ds-caption text-slate-500">Marketing — campaigns, birthday wishes</span>
+                            </span>
+                            <span className="flex items-center gap-1.5">
+                                <Badge variant="success" className="text-[9px] font-black uppercase">Lower cost</Badge>
+                                <span className="ds-caption text-slate-500">Utility — order, wallet, plan updates</span>
+                            </span>
+                            <span className="flex items-center gap-1.5">
+                                <Badge variant="gray" className="text-[9px] font-black uppercase">Free</Badge>
+                                <span className="ds-caption text-slate-500">Replies within 24h of a customer message</span>
+                            </span>
+                        </div>
+                        <p className="ds-caption text-slate-400">
+                            Cost scales with how many people you send to, not how many templates exist. A campaign to
+                            every customer is the most expensive action in this panel. See WhatsApp Manager &rsaquo;
+                            Billing for your live rate card.
+                        </p>
+                    </div>
+                </div>
+            </Card>
 
             {loadError && (
                 <Card className="ds-card-compact bg-rose-50 border-rose-100">

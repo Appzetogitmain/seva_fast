@@ -109,7 +109,47 @@ export const TEMPLATE_MAP = {
     default: "Hi {name}, here's an update from SevaFast. {message} Open the SevaFast app to explore more offers and place your order today.",
     label: "Campaign (image)",
   },
+  // v2 campaign copy. The v1 wrapper above buries the admin's own message in
+  // fixed marketing boilerplate; these cut it to roughly half (52 chars of
+  // fixed copy vs 110) so the admin's own text carries the message.
+  //
+  // Do not shorten further: Meta rejects a body with "too many variables for
+  // its length". "Hi {name}, {message} - Team SevaFast" (10.5 fixed chars per
+  // variable) was rejected on 2026-12-09; this sits at 26.0, above the 19.0
+  // that Meta has actually accepted. See the ratio test in
+  // __tests__/whatsapp-meta.node-test.js.
+  [WHATSAPP_MESSAGE_TYPES.CAMPAIGN_V2]: {
+    envKey: "WHATSAPP_TEMPLATE_CAMPAIGN_V2",
+    metaName: "campaign_text_v2",
+    category: "MARKETING",
+    default: "Hi {name}, news from SevaFast: {message} Open the app to know more.",
+    label: "Campaign (text, v2)",
+  },
+  [WHATSAPP_MESSAGE_TYPES.CAMPAIGN_IMAGE_V2]: {
+    envKey: "WHATSAPP_TEMPLATE_CAMPAIGN_IMAGE_V2",
+    metaName: "campaign_image_v2",
+    category: "MARKETING",
+    hasImageHeader: true,
+    default: "Hi {name}, news from SevaFast: {message} Open the app to know more.",
+    label: "Campaign (image, v2)",
+  },
 };
+
+/**
+ * Campaign sends prefer the v2 template and fall back to v1.
+ *
+ * Both are submitted to Meta independently, so while v2 is PENDING (or if
+ * Meta rejects it) campaigns keep going out on the approved v1 instead of
+ * failing. Once Meta approves v2 the switch happens on its own, with no
+ * code change or redeploy.
+ */
+export async function resolveCampaignMessageType(hasImage) {
+  const v2 = hasImage ? WHATSAPP_MESSAGE_TYPES.CAMPAIGN_IMAGE_V2 : WHATSAPP_MESSAGE_TYPES.CAMPAIGN_V2;
+  const v1 = hasImage ? WHATSAPP_MESSAGE_TYPES.CAMPAIGN_IMAGE : WHATSAPP_MESSAGE_TYPES.CAMPAIGN;
+
+  const row = await WhatsAppTemplate.findOne({ messageType: v2 }).select("metaStatus").lean();
+  return row?.metaStatus === "APPROVED" ? v2 : v1;
+}
 
 // Example values used when submitting a template to Meta for approval —
 // Meta requires a sample for every parameter and rejects obviously empty ones.

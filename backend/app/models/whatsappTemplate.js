@@ -13,6 +13,8 @@ export const WHATSAPP_TEMPLATE_TYPES = [
   "birthday_wish_coupon",
   "campaign",
   "campaign_image",
+  "campaign_v2",
+  "campaign_image_v2",
 ];
 
 // Mirrors Meta's template review states, plus NOT_SUBMITTED for a template
