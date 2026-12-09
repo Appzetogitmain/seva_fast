@@ -10,20 +10,37 @@ export function getWhatsAppCampaignJobInterval() {
   return parseInt(process.env.WHATSAPP_CAMPAIGN_JOB_INTERVAL_MS || "60000", 10);
 }
 
+/**
+ * Campaigns dispatched per tick. Each one can send up to the daily cap, so
+ * this bounds how much work a single tick takes on; the rest wait for the
+ * next tick rather than piling into one very long run.
+ */
+export function getMaxCampaignsPerRun() {
+  return Math.max(parseInt(process.env.WHATSAPP_CAMPAIGN_MAX_PER_RUN || "3", 10), 1);
+}
+
 export async function processScheduledWhatsAppCampaigns() {
   const now = new Date();
-  // Stale-immediate recovery window: if the API process died right after
-  // creating an "immediate" campaign but before the setImmediate dispatch
-  // ran, pick it up here instead of leaving it stuck in "draft" forever.
-  const staleImmediateCutoff = new Date(now.getTime() - 5 * 60 * 1000);
 
+  /**
+   * This job is the only dispatcher for both paths:
+   *   - "scheduled" campaigns whose time has come, and
+   *   - "immediate" campaigns, which the controller leaves as "draft" for us
+   *     to claim on the next tick (it no longer sends inline).
+   *
+   * "draft" is only ever written for immediate campaigns, so there is no
+   * saved-but-unsent draft to accidentally fire. The claim inside
+   * dispatchCampaign is atomic, so overlapping ticks cannot double-send.
+   */
   const dueCampaigns = await WhatsAppCampaign.find({
     $or: [
       { status: "scheduled", scheduleType: "scheduled", scheduledAt: { $lte: now } },
-      { status: "draft", scheduleType: "immediate", createdAt: { $lte: staleImmediateCutoff } },
+      { status: "draft", scheduleType: "immediate" },
     ],
   })
     .select("_id")
+    .sort({ createdAt: 1 })
+    .limit(getMaxCampaignsPerRun())
     .lean();
 
   let dispatched = 0;
@@ -53,6 +70,7 @@ export function getWhatsAppCampaignJobHandler() {
 export default {
   isWhatsAppCampaignJobEnabled,
   getWhatsAppCampaignJobInterval,
+  getMaxCampaignsPerRun,
   getWhatsAppCampaignJobHandler,
   processScheduledWhatsAppCampaigns,
 };

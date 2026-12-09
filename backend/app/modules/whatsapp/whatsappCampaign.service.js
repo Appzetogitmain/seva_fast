@@ -28,20 +28,73 @@ function getSendDelayMs() {
 
 const sleep = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
-async function resolveRecipients(campaign) {
-  if (campaign.audienceType === "selected") {
-    if (!campaign.targetCustomerIds?.length) return [];
-    return Customer.find({
-      _id: { $in: campaign.targetCustomerIds },
-      isActive: true,
-    })
-      .select("_id name phone")
-      .lean();
-  }
+/** How many recipient docs to pull from Mongo per cursor batch. */
+function getRecipientBatchSize() {
+  return Math.min(Math.max(parseInt(process.env.WHATSAPP_CAMPAIGN_BATCH_SIZE || "500", 10), 1), 5000);
+}
 
-  return Customer.find({ role: "user", isActive: true, isVerified: true })
+function buildRecipientFilter(campaign) {
+  if (campaign.audienceType === "selected") {
+    if (!campaign.targetCustomerIds?.length) return null;
+    return { _id: { $in: campaign.targetCustomerIds }, isActive: true };
+  }
+  return { role: "user", isActive: true, isVerified: true };
+}
+
+/**
+ * Total audience size, counted in Mongo rather than by measuring an
+ * in-memory array, so stats never require holding the list.
+ */
+async function countRecipients(campaign) {
+  const filter = buildRecipientFilter(campaign);
+  if (!filter) return 0;
+  return Customer.countDocuments(filter);
+}
+
+/**
+ * Streams the audience from Mongo one batch at a time via a cursor.
+ *
+ * The previous implementation did Customer.find(...).lean() and held EVERY
+ * matching customer in a single array, so peak memory grew with the customer
+ * table — a few hundred thousand customers was enough to OOM the process.
+ * A cursor keeps resident memory flat (one batch) regardless of audience
+ * size, and because the daily cap usually stops the run early, we also stop
+ * reading early instead of having paid to load the whole list up front.
+ *
+ * Sorted by _id so each daily slice walks the audience in a stable order;
+ * the unique dedupeKey index is what actually prevents re-sends, so no
+ * cursor position needs to be persisted between runs.
+ */
+async function forEachRecipientBatch(campaign, handleBatch) {
+  const filter = buildRecipientFilter(campaign);
+  if (!filter) return;
+
+  const batchSize = getRecipientBatchSize();
+  const cursor = Customer.find(filter)
     .select("_id name phone")
-    .lean();
+    .sort({ _id: 1 })
+    .lean()
+    .batchSize(batchSize)
+    .cursor();
+
+  let batch = [];
+  try {
+    for await (const doc of cursor) {
+      batch.push(doc);
+      if (batch.length >= batchSize) {
+        const shouldContinue = await handleBatch(batch);
+        batch = [];
+        if (shouldContinue === false) return;
+      }
+    }
+    if (batch.length) {
+      await handleBatch(batch);
+    }
+  } finally {
+    // Release the server-side cursor promptly on early exit (cap reached,
+    // throttle, or a thrown error) instead of waiting for it to time out.
+    await cursor.close().catch(() => {});
+  }
 }
 
 /**
@@ -189,7 +242,7 @@ export async function dispatchCampaign(campaignId) {
       : WHATSAPP_MESSAGE_TYPES.CAMPAIGN;
 
   try {
-    const recipients = await resolveRecipients(campaign);
+    const totalRecipientCount = await countRecipients(campaign);
     const cap = getDailyCap();
     const delayMs = getSendDelayMs();
 
@@ -197,34 +250,44 @@ export async function dispatchCampaign(campaignId) {
     let failed = 0;
     let skipped = 0;
     let throttled = false;
-    let remaining = 0;
+    let processed = 0;
+    let stoppedEarly = false;
 
-    for (let i = 0; i < recipients.length; i += 1) {
-      if (sent >= cap) {
-        remaining = recipients.length - i;
-        break;
+    // Consume the audience in cursor batches. Returning false from the batch
+    // handler stops the cursor, so hitting the cap or a Meta throttle costs
+    // nothing for the untouched remainder of the list.
+    await forEachRecipientBatch(campaign, async (batch) => {
+      for (const recipient of batch) {
+        if (sent >= cap) {
+          stoppedEarly = true;
+          return false;
+        }
+
+        const outcome = await sendToRecipient(campaign, recipient, messageType);
+        processed += 1;
+
+        if (outcome === "sent") {
+          sent += 1;
+          await sleep(delayMs);
+        } else if (outcome === "failed") {
+          failed += 1;
+        } else if (outcome === "throttled") {
+          throttled = true;
+          stoppedEarly = true;
+          logger.warn("WhatsApp campaign throttled by Meta, rescheduling remainder", {
+            campaignId: String(campaign._id),
+            sentThisRun: sent,
+            processedThisRun: processed,
+          });
+          return false;
+        } else {
+          skipped += 1;
+        }
       }
+      return true;
+    });
 
-      const outcome = await sendToRecipient(campaign, recipients[i], messageType);
-
-      if (outcome === "sent") {
-        sent += 1;
-        await sleep(delayMs);
-      } else if (outcome === "failed") {
-        failed += 1;
-      } else if (outcome === "throttled") {
-        throttled = true;
-        remaining = recipients.length - i;
-        logger.warn("WhatsApp campaign throttled by Meta, rescheduling remainder", {
-          campaignId: String(campaign._id),
-          sentThisRun: sent,
-          remaining,
-        });
-        break;
-      } else {
-        skipped += 1;
-      }
-    }
+    const remaining = stoppedEarly ? Math.max(totalRecipientCount - processed, 0) : 0;
 
     // More recipients than today's allowance: park the campaign back in
     // "scheduled" for tomorrow. The job picks it up and the dedupe index
@@ -241,7 +304,7 @@ export async function dispatchCampaign(campaignId) {
             failureReason: throttled
               ? "Paused: Meta messaging limit reached, resuming next run"
               : "Paused: daily messaging cap reached, resuming next run",
-            "stats.totalRecipients": recipients.length,
+            "stats.totalRecipients": totalRecipientCount,
           },
           $inc: {
             "stats.sent": sent,
@@ -250,11 +313,11 @@ export async function dispatchCampaign(campaignId) {
           },
         },
       );
-      return { totalRecipients: recipients.length, sent, failed, skipped, remaining, resumesAt: nextRun };
+      return { totalRecipients: totalRecipientCount, sent, failed, skipped, remaining, resumesAt: nextRun };
     }
 
     const totalSent = (campaign.stats?.sent || 0) + sent;
-    const finalStatus = recipients.length === 0 ? "failed" : totalSent > 0 ? "sent" : "failed";
+    const finalStatus = totalRecipientCount === 0 ? "failed" : totalSent > 0 ? "sent" : "failed";
 
     await WhatsAppCampaign.updateOne(
       { _id: campaign._id },
@@ -262,8 +325,8 @@ export async function dispatchCampaign(campaignId) {
         $set: {
           status: finalStatus,
           completedAt: new Date(),
-          failureReason: recipients.length === 0 ? "No eligible recipients found" : "",
-          "stats.totalRecipients": recipients.length,
+          failureReason: totalRecipientCount === 0 ? "No eligible recipients found" : "",
+          "stats.totalRecipients": totalRecipientCount,
         },
         $inc: {
           "stats.sent": sent,
@@ -273,7 +336,7 @@ export async function dispatchCampaign(campaignId) {
       },
     );
 
-    return { totalRecipients: recipients.length, sent, failed, skipped, remaining: 0 };
+    return { totalRecipients: totalRecipientCount, sent, failed, skipped, remaining: 0 };
   } catch (error) {
     await WhatsAppCampaign.updateOne(
       { _id: campaign._id },

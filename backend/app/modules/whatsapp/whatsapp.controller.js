@@ -4,7 +4,6 @@ import WhatsAppMessage from "../../models/whatsappMessage.js";
 import WhatsAppTemplate, { WHATSAPP_TEMPLATE_TYPES } from "../../models/whatsappTemplate.js";
 import Customer from "../../models/customer.js";
 import { createCampaignSchema, updateTemplateSchema, validateSchema } from "../../validation/whatsappValidation.js";
-import { dispatchCampaign } from "./whatsappCampaign.service.js";
 import { listEffectiveTemplates } from "./whatsapp.templates.js";
 import {
   submitTemplateToMeta,
@@ -18,7 +17,6 @@ import {
   isWebhookConfigured,
 } from "../../config/whatsapp.js";
 import { uploadToCloudinary } from "../../services/mediaService.js";
-import logger from "../../services/logger.js";
 
 // ── Config status (admin) — never returns the API key ──────────────────────
 
@@ -61,18 +59,27 @@ export const createCampaign = async (req, res) => {
       createdBy: req.user?.id || null,
     });
 
-    if (payload.scheduleType === "immediate") {
-      setImmediate(() => {
-        dispatchCampaign(campaign._id).catch((error) => {
-          logger.error("Immediate WhatsApp campaign dispatch failed", {
-            campaignId: String(campaign._id),
-            message: error.message,
-          });
-        });
-      });
-    }
-
-    return handleResponse(res, 201, "Campaign created", campaign);
+    /**
+     * Immediate campaigns are NOT dispatched inline here. A bulk send walks
+     * the whole customer table and can run for minutes; doing that in the
+     * API process ties its lifetime to this request's process and loses the
+     * run on a deploy or restart mid-send.
+     *
+     * Instead the campaign row itself is the queue: it stays "draft" with
+     * scheduleType "immediate", and whatsappCampaignJob — which runs in the
+     * scheduler process — claims it on its next tick (default 60s) via the
+     * same atomic draft->sending transition used by scheduled campaigns.
+     * That gives one dispatch path, crash recovery for free, and keeps long
+     * sends off the request-serving process.
+     */
+    return handleResponse(
+      res,
+      201,
+      payload.scheduleType === "immediate"
+        ? "Campaign created and queued for sending"
+        : "Campaign scheduled",
+      campaign,
+    );
   } catch (error) {
     return handleResponse(res, error.statusCode || 500, error.message);
   }
