@@ -35,6 +35,7 @@ export const sellerApi = {
     updateOrderStatus: (orderId, data) => axiosInstance.put(`/orders/status/${orderId}`, data),
     getEarnings: () => axiosInstance.get('/seller/earnings'),
     getProfitSummary: () => axiosInstance.get('/seller/profit-summary'),
+    getReports: (params) => axiosInstance.get('/seller/reports', { params }),
     getWalletSummary: () => axiosInstance.get('/seller/wallet/summary'),
     getProfile: () => axiosInstance.get('/seller/profile'),
     updateProfile: (data) => axiosInstance.put('/seller/profile', data),
