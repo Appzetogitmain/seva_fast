@@ -21,6 +21,7 @@ import {
     confirmSellerReceivedCodCash,
 } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings, getSellerProfitSummary } from "../controller/sellerStatsController.js";
+import { getSellerReports } from "../controller/sellerReportsController.js";
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import {
     getPublicSellerPlans,
@@ -124,6 +125,7 @@ router.post(
 router.get("/stats", verifyToken, allowRoles("seller"), getSellerStats);
 router.get("/earnings", verifyToken, allowRoles("seller"), getSellerEarnings);
 router.get("/profit-summary", verifyToken, allowRoles("seller"), getSellerProfitSummary);
+router.get("/reports", verifyToken, allowRoles("seller"), getSellerReports);
 router.get("/wallet/summary", verifyToken, allowRoles("seller"), getSellerWalletSummaryController);
 router.post("/request-withdrawal", verifyToken, allowRoles("seller"), requestWithdrawal);
 

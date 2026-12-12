@@ -17,6 +17,9 @@ import {
   Sparkles,
   ArrowRight,
   Bike,
+  Scale,
+  PackageSearch,
+  BarChart3,
 } from "lucide-react";
 import {
   HiOutlineTruck,
@@ -261,6 +264,35 @@ const Dashboard = () => {
     },
   ];
 
+  // Total Sales / Net Profit / Purchase Value already come from /seller/stats;
+  // these cards just surface them. Range-filtered versions live on /seller/reports.
+  const financialCards = [
+    {
+      label: "Total Sales",
+      value: statsData?.overview?.totalSales || "\u20B90",
+      hint: "Gross product value of delivered orders",
+      icon: BarChart3,
+      iconBg: "bg-indigo-50",
+      iconColor: "text-indigo-600",
+    },
+    {
+      label: "Net Profit",
+      value: statsData?.overview?.totalNetProfit || "\u20B90",
+      hint: `${statsData?.overview?.netProfitMargin || "0%"} margin after cost, commission & shipping`,
+      icon: Scale,
+      iconBg: "bg-emerald-50",
+      iconColor: "text-emerald-600",
+    },
+    {
+      label: "Purchase Value",
+      value: statsData?.overview?.totalCostPrice || "\u20B90",
+      hint: "Cost of goods sold",
+      icon: PackageSearch,
+      iconBg: "bg-amber-50",
+      iconColor: "text-amber-600",
+    },
+  ];
+
   const quickActions = [
     {
       title: "Add New Product",
@@ -282,6 +314,13 @@ const Dashboard = () => {
       icon: DollarSign,
       path: "/seller/earnings",
       variant: "outline-emerald", // white bg, border, emerald accent
+    },
+    {
+      title: "Reports",
+      description: "Sales, purchase & profit reports",
+      icon: BarChart3,
+      path: "/seller/reports",
+      variant: "outline",
     },
   ];
 
@@ -556,6 +595,45 @@ const Dashboard = () => {
             </div>
           </Card>
         ))}
+      </div>
+
+      {/* Financial Overview — sales, profit & purchase value */}
+      <div className="mt-6">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Financial Overview</h3>
+            <p className="text-sm text-slate-500">All-time totals across delivered orders.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/seller/reports")}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+          >
+            <BarChart3 className="h-4 w-4" />
+            <span className="whitespace-nowrap">View Reports</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {financialCards.map((card) => (
+            <Card
+              key={card.label}
+              className="cursor-pointer transition-shadow hover:shadow-lg"
+              onClick={() => navigate("/seller/reports")}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-medium text-slate-600">{card.label}</p>
+                  <p className="mt-2 text-2xl font-bold text-slate-900 break-words">{card.value}</p>
+                  <p className="mt-2 text-sm text-slate-500">{card.hint}</p>
+                </div>
+                <div className={cn("shrink-0 rounded-lg p-3", card.iconBg)}>
+                  <card.icon className={cn("h-6 w-6", card.iconColor)} />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
       </div>
 
       {/* Cash With Riders — per rider, per order */}

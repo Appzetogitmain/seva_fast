@@ -19,6 +19,7 @@ import {
   HiOutlineMapPin,
   HiOutlinePhoto,
   HiOutlineSparkles,
+  HiOutlineDocumentChartBar,
 } from "react-icons/hi2";
 
 const SellerPlans = React.lazy(() => import("../pages/Plans"));
@@ -37,6 +38,7 @@ const BulkUploadProducts = React.lazy(() => import("../pages/BulkUploadProducts"
 const Returns = React.lazy(() => import("../pages/Returns"));
 const Earnings = React.lazy(() => import("../pages/Earnings"));
 const Analytics = React.lazy(() => import("../pages/Analytics"));
+const Reports = React.lazy(() => import("../pages/Reports"));
 const Transactions = React.lazy(() => import("../pages/Transactions"));
 const DeliveryTracking = React.lazy(() => import("../pages/DeliveryTracking"));
 const Profile = React.lazy(() => import("../pages/Profile"));
@@ -69,6 +71,7 @@ const navItems = [
     path: "/seller/earnings",
     icon: HiOutlineCurrencyDollar,
   },
+  { label: "Reports", path: "/seller/reports", icon: HiOutlineDocumentChartBar },
   {
     label: "COD Cash",
     path: "/seller/cod-cash",
@@ -162,6 +165,7 @@ const SellerRoutes = () => {
         <Route path="/returns" element={<Returns />} />
         <Route path="/tracking" element={<DeliveryTracking />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/reports" element={<Reports />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/earnings" element={<Earnings />} />
         <Route path="/cod-cash" element={<CodCash />} />
