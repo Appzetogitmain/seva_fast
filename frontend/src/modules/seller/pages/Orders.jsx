@@ -117,6 +117,14 @@ const Orders = () => {
         fetchSellerProfile();
     }, []);
 
+    // Riders toggle online/offline while the modal sits open, so refresh the
+    // assign-rider list instead of showing a list frozen at open time.
+    useEffect(() => {
+        if (!isDetailsModalOpen) return undefined;
+        const timer = setInterval(fetchDeliveryBoys, 30000);
+        return () => clearInterval(timer);
+    }, [isDetailsModalOpen]);
+
     const isAnyModalOpen = isDetailsModalOpen || isQuickViewModalOpen;
     useLockBodyScroll(isAnyModalOpen);
 

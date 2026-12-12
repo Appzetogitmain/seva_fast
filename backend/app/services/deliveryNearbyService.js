@@ -10,10 +10,13 @@ const HAVERSINE_FALLBACK_LIMIT = () =>
   parseInt(process.env.DELIVERY_BROADCAST_HAVERSINE_LIMIT || "2000", 10);
 
 function buildDeliveryFilter() {
-  // isOnline = "accepting orders" toggle; isLoggedIn = has an active login
-  // session right now. A logged-out rider should never be broadcast to,
-  // even if isOnline was left true from their last session.
-  const q = { isOnline: true, isLoggedIn: true };
+  // isOnline = the rider's own "accepting orders" toggle, and it is the single
+  // source of truth for availability: a rider stays online until they toggle
+  // off (logout also clears it, see recordLogoutActivity). isLoggedIn is only
+  // a push/socket session flag and must NOT gate availability — it is not set
+  // when a rider resumes with a stored token, which silently hid most of the
+  // fleet from assignment and broadcast.
+  const q = { isOnline: true };
   if (requireVerifiedForBroadcast()) {
     q.isVerified = true;
   }

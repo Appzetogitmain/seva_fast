@@ -50,13 +50,17 @@ export const recordLogoutActivity = async (req, res) => {
 
     const user = await resolveUserForLogout(role, userId);
 
-    // Clear the session flag that gates order push/socket notifications —
-    // distinct from any work-availability toggle (e.g. delivery's isOnline),
-    // which is left untouched here.
+    // Clear the session flag that gates order push/socket notifications.
+    // For riders, logging out is also an explicit "stop accepting orders"
+    // action, so clear isOnline too: availability is now driven by isOnline
+    // alone, and a logged-out rider must not stay assignable.
     if (role === "seller") {
       await Seller.updateOne({ _id: userId }, { $set: { isLoggedIn: false } });
     } else if (role === "delivery") {
-      await Delivery.updateOne({ _id: userId }, { $set: { isLoggedIn: false } });
+      await Delivery.updateOne(
+        { _id: userId },
+        { $set: { isLoggedIn: false, isOnline: false } },
+      );
     }
     if (role === "seller" || role === "delivery") {
       disconnectUserSockets(role, userId);

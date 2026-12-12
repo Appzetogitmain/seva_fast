@@ -112,6 +112,13 @@ const Dashboard = () => {
     fetchDeliveryBoys();
   }, []);
 
+  // Keep the assign-rider list live while the order modal is open.
+  useEffect(() => {
+    if (!isOrderModalOpen) return undefined;
+    const timer = setInterval(fetchDeliveryBoys, 30000);
+    return () => clearInterval(timer);
+  }, [isOrderModalOpen]);
+
   useLockBodyScroll(isOrderModalOpen);
 
   const fetchStats = useCallback(async (showLoader = false) => {
@@ -857,6 +864,10 @@ const Dashboard = () => {
                       onClick={() => {
                         setSelectedOrder(normalizeOrderForModal(order));
                         setIsOrderModalOpen(true);
+                        // Riders toggle online/offline constantly; the list
+                        // fetched at mount goes stale and shows "no online
+                        // riders" long after someone came online.
+                        fetchDeliveryBoys();
                       }}
                       className="text-slate-600 hover:text-primary transition-colors p-1"
                     >
