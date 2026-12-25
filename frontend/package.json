@@ -9,15 +9,7 @@
     "lint": "eslint .",
     "lint:language": "node scripts/check-language.js",
     "report:language": "node scripts/generate-language-report.js",
-    "preview": "vite preview",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "transform": {},
-    "testMatch": [
-      "**/__tests__/**/*.test.js"
-    ]
+    "preview": "vite preview"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

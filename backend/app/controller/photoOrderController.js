@@ -78,19 +78,28 @@ export const createPhotoOrder = async (req, res) => {
         // Populate customer so the seller's list/toast can render it directly from the socket payload
         const photoOrder = await created.populate("customer", "name phone email");
         const customerName = photoOrder.customer?.name || req.user.name || "Customer";
+        const seller = await Seller.findById(sellerId)
+            .select("name shopName phone city address")
+            .lean()
+            .catch(() => null);
 
         try {
             const io = getIO();
             io.to(`seller:${sellerId}`).emit("new_photo_order", photoOrder);
+            io.to("admin:photo-orders").emit("new_photo_order", {
+                ...photoOrder.toObject(),
+                seller: seller || { _id: sellerId },
+            });
         } catch (err) {
             console.error("Socket error on new photo order:", err);
         }
 
-        // Push notification (FCM) so the seller hears the alert even when the app is in background/closed
+        // Push notification (FCM) so the seller and admins hear the alert even when the app is in background/closed
         emitNotificationEvent(NOTIFICATION_EVENTS.NEW_PHOTO_ORDER, {
             sellerId: String(sellerId),
             orderId: String(photoOrder._id),
             customerName,
+            sellerName: seller?.shopName || seller?.name || "",
         });
 
         return handleResponse(res, 201, "Custom photo order sent successfully", photoOrder);
@@ -122,6 +131,46 @@ export const getReceivedPhotoOrders = async (req, res) => {
             .populate("customer", "name phone email")
             .sort({ createdAt: -1 });
         return handleResponse(res, 200, "Fetched received photo orders", orders);
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
+/* ===============================
+   SELLER / ADMIN: RECENT PENDING PHOTO ORDERS
+   Polled by the panels so the popup + ringtone still fires when the live
+   socket event was missed (app closed, backgrounded or offline).
+ ================================ */
+const SELLER_ALERT_WINDOW_MS = 24 * 60 * 60 * 1000;
+// Admins see every seller's orders, so only very recent ones are worth ringing for.
+const ADMIN_ALERT_WINDOW_MS = 30 * 60 * 1000;
+
+const findPendingAlerts = (filter, windowMs) =>
+    PhotoOrder.find({
+        ...filter,
+        status: "Pending",
+        createdAt: { $gte: new Date(Date.now() - windowMs) },
+    })
+        .select("customer seller photoUrl notes city status createdAt")
+        .populate("customer", "name")
+        .populate("seller", "name shopName")
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean();
+
+export const getSellerPendingPhotoOrderAlerts = async (req, res) => {
+    try {
+        const orders = await findPendingAlerts({ seller: req.user.id }, SELLER_ALERT_WINDOW_MS);
+        return handleResponse(res, 200, "Fetched pending photo orders", orders);
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
+export const getAdminPendingPhotoOrderAlerts = async (req, res) => {
+    try {
+        const orders = await findPendingAlerts({}, ADMIN_ALERT_WINDOW_MS);
+        return handleResponse(res, 200, "Fetched pending photo orders", orders);
     } catch (error) {
         return handleResponse(res, 500, error.message);
     }

@@ -80,7 +80,7 @@ import {
     deleteSellerPlan,
     assignSellerPlanToSeller,
 } from "../controller/sellerPlanController.js";
-import { getAdminPhotoOrders, getAdminPhotoOrderChat, toggleAdminPhotoOrderChat } from "../controller/photoOrderController.js";
+import { getAdminPhotoOrders, getAdminPendingPhotoOrderAlerts, getAdminPhotoOrderChat, toggleAdminPhotoOrderChat } from "../controller/photoOrderController.js";
 import { getAuthActivityLogs } from "../controller/authActivityController.js";
 import {
     exportAdminFinanceStatementController,
@@ -280,6 +280,7 @@ router.post("/sellers/:id/assign-plan", verifyToken, allowRoles("admin", "sub-ad
 
 // Custom Photo Orders (Admin & Sub-Admin)
 router.get("/photo-orders", verifyToken, allowRoles("admin", "sub-admin"), getAdminPhotoOrders);
+router.get("/photo-orders/pending-alerts", verifyToken, allowRoles("admin"), getAdminPendingPhotoOrderAlerts);
 router.get("/photo-orders/:id/chat", verifyToken, allowRoles("admin", "sub-admin"), getAdminPhotoOrderChat);
 router.patch("/photo-orders/:id/toggle-chat", verifyToken, allowRoles("admin", "sub-admin"), toggleAdminPhotoOrderChat);
 

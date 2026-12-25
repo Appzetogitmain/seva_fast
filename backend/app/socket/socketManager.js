@@ -71,6 +71,8 @@ export const initSocket = (io) => {
     if (role === "admin") {
       socket.join("admin:orders");
       socket.join("admin:support");
+      // Not joined by sub-admins: they only see photo orders from their own zones
+      socket.join("admin:photo-orders");
     }
     // Bug 255: Sub-admins join their own room so they can be force-logged out
     if (role === "sub-admin") {

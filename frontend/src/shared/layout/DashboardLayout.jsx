@@ -13,8 +13,9 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import SellerOrdersContext from '@/modules/seller/context/SellerOrdersContext';
 import SellerEarningsContext, { defaultEarnings } from '@/modules/seller/context/SellerEarningsContext';
-import { getOrderSocket, onSellerOrderNew, onReturnDropOtp, onOrderStatusUpdate, onNewPhotoOrder } from '@/core/services/orderSocket';
+import { getOrderSocket, onSellerOrderNew, onReturnDropOtp, onOrderStatusUpdate } from '@/core/services/orderSocket';
 import { getSellerOrderEarning } from '@/shared/utils/sellerOrderEarning';
+import { usePhotoOrderAlert } from '@/shared/hooks/usePhotoOrderAlert';
 import { useLockBodyScroll, preventBackdropScroll } from '@/shared/hooks/useLockBodyScroll';
 import orderAlertSound from '@/assets/sounds/order_alert.mp3';
 
@@ -48,8 +49,11 @@ const isEarningsRoute = (path) =>
 
 const DashboardLayout = ({ children, navItems, title }) => {
     const [newOrderAlert, setNewOrderAlert] = useState(null);
+    const { user, logout, role } = useAuth();
+    const isMainAdmin = role === 'admin' && user?.role === 'admin';
     // Photo (custom) orders get the same full-screen popup + looping ringtone as normal orders.
-    const [photoOrderAlert, setPhotoOrderAlert] = useState(null);
+    // Sub-admins are excluded: they only see photo orders from their own zones.
+    const [photoOrderAlert, acknowledgePhotoOrder] = usePhotoOrderAlert(role, role === 'seller' || isMainAdmin);
     const photoOrderAlertRef = useRef(null);
     const [newReturnAlert, setNewReturnAlert] = useState(null);
     const [shownOrderIds, setShownOrderIds] = useState(() => new Set());
@@ -60,7 +64,6 @@ const DashboardLayout = ({ children, navItems, title }) => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [returnDropOtpAlert, setReturnDropOtpAlert] = useState(null); // { orderId, otp, expiresAt }
     useLockBodyScroll(Boolean(newOrderAlert || photoOrderAlert || newReturnAlert || returnDropOtpAlert));
-    const { user, logout, role } = useAuth();
     const location = useLocation();
     const navigate = useNavigate();
 
@@ -291,24 +294,9 @@ const DashboardLayout = ({ children, navItems, title }) => {
         return undefined;
     }, [newOrderAlert, photoOrderAlert]);
 
-    useEffect(() => {
-        if (role !== 'seller') return undefined;
-        const getToken = () => localStorage.getItem('auth_seller');
-        const unsubscribePhoto = onNewPhotoOrder(getToken, (order) => {
-            if (!order) return;
-            setPhotoOrderAlert(order);
-            photoOrderAlertRef.current = order;
-        });
-        return () => {
-            if (typeof unsubscribePhoto === 'function') unsubscribePhoto();
-        };
-    }, [role]);
-
     const dismissPhotoOrderAlert = (goToOrders) => {
-        setPhotoOrderAlert(null);
-        photoOrderAlertRef.current = null;
-        if (!newOrderAlertRef.current) stopOrderRingtone();
-        if (goToOrders) navigate('/seller/photo-orders');
+        acknowledgePhotoOrder();
+        if (goToOrders) navigate(role === 'seller' ? '/seller/photo-orders' : '/admin/photo-orders');
     };
 
     useEffect(() => {
@@ -559,6 +547,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
             <div className={cn("transition-all duration-300", (role === "admin" || role === "seller" || role === "sub-admin") ? "pl-0 md:pl-72" : "pl-72")}>
                 <Topbar onMenuClick={() => setIsSidebarOpen(true)} />
                 {role === 'seller' && <NotificationPermissionBanner role="seller" />}
+                {isMainAdmin && <NotificationPermissionBanner role="admin" />}
                 <main className={cn("p-4 md:p-6 min-h-screen overflow-x-hidden", (role === "admin" || role === "seller" || role === "sub-admin") ? "pt-20 md:pt-6 pb-24 md:pb-6" : "pt-20")}>
                     <div className="w-full pb-12">
                         <SellerOrdersContext.Provider
@@ -668,7 +657,10 @@ const DashboardLayout = ({ children, navItems, title }) => {
                                 </div>
                                 <h2 className="text-2xl font-black text-slate-900 mb-2">New Photo Order!</h2>
                                 <p className="text-slate-600 font-medium mb-2">
-                                    <span className="text-slate-900 font-bold">{photoOrderAlert.customer?.name || 'A customer'}</span> sent you a photo order.
+                                    <span className="text-slate-900 font-bold">{photoOrderAlert.customer?.name || 'A customer'}</span>{' '}
+                                    {role === 'seller'
+                                        ? 'sent you a photo order.'
+                                        : `sent a photo order to ${photoOrderAlert.seller?.shopName || photoOrderAlert.seller?.name || 'a seller'}.`}
                                 </p>
                                 {photoOrderAlert.notes && (
                                     <p className="text-sm text-slate-500 italic mb-4 line-clamp-2">“{photoOrderAlert.notes}”</p>

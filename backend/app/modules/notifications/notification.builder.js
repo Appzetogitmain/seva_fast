@@ -283,15 +283,30 @@ function eventDefinition(eventType) {
       };
     case NOTIFICATION_EVENTS.NEW_PHOTO_ORDER:
       return {
-        role: NOTIFICATION_ROLES.SELLER,
-        recipientIds: (payload) => normalizeIdList(payload.sellerId),
-        title: () => "New Photo Order 📸",
-        body: (payload) => {
-          const customerName = String(payload.customerName || "").trim();
-          return customerName
-            ? `${customerName} sent you a photo order. Tap to view.`
-            : "A customer sent you a photo order. Tap to view.";
-        },
+        multi: true,
+        definitions: [
+          {
+            role: NOTIFICATION_ROLES.SELLER,
+            recipientIds: (payload) => normalizeIdList(payload.sellerId),
+            title: () => "New Photo Order 📸",
+            body: (payload) => {
+              const customerName = String(payload.customerName || "").trim();
+              return customerName
+                ? `${customerName} sent you a photo order. Tap to view.`
+                : "A customer sent you a photo order. Tap to view.";
+            },
+          },
+          {
+            role: NOTIFICATION_ROLES.ADMIN,
+            recipientIds: (payload) => normalizeIdList(payload.adminIds),
+            title: () => "New Photo Order 📸",
+            body: (payload) => {
+              const customerName = String(payload.customerName || "").trim() || "A customer";
+              const sellerName = String(payload.sellerName || "").trim() || "a seller";
+              return `${customerName} sent a photo order to ${sellerName}. Tap to view.`;
+            },
+          },
+        ],
       };
     case NOTIFICATION_EVENTS.PHOTO_ORDER_MESSAGE:
       return {
@@ -764,7 +779,10 @@ function eventData(eventType, payload = {}, role) {
     return {
       eventType,
       orderId,
-      link: buildSellerPhotoOrderLink(orderId),
+      link:
+        role === NOTIFICATION_ROLES.ADMIN
+          ? buildAppPath("/admin/photo-orders")
+          : buildSellerPhotoOrderLink(orderId),
       ...(payload.data || {}),
     };
   }

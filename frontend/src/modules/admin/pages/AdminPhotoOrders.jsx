@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { adminApi } from "../services/adminApi";
 import { toast } from "sonner";
+import { onNewPhotoOrder } from "@core/services/orderSocket";
 import AdminPhotoOrderChatModal from "../components/AdminPhotoOrderChatModal";
 
 const AdminPhotoOrders = () => {
@@ -40,6 +41,11 @@ const AdminPhotoOrders = () => {
 
     useEffect(() => {
         fetchOrders();
+        // Live updates: show new photo orders without a page refresh
+        return onNewPhotoOrder(() => localStorage.getItem("auth_admin"), (order) => {
+            if (!order?._id) return;
+            setOrders((prev) => (prev.some((o) => o._id === order._id) ? prev : [order, ...prev]));
+        });
     }, []);
 
     useEffect(() => {

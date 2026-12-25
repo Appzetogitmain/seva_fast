@@ -17,6 +17,7 @@ import { getAdminIds } from "../../utils/adminIds.js";
 const ADMIN_ORDER_EVENTS = new Set([
   NOTIFICATION_EVENTS.ORDER_PLACED,
   NOTIFICATION_EVENTS.ORDER_DELIVERED,
+  NOTIFICATION_EVENTS.NEW_PHOTO_ORDER,
 ]);
 
 const notificationEmitter = new EventEmitter();
