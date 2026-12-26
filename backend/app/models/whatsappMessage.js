@@ -11,6 +11,8 @@ export const WHATSAPP_MESSAGE_TYPES = [
   "birthday_wish_coupon",
   "campaign",
   "campaign_image",
+  "campaign_v2",
+  "campaign_image_v2",
   "other",
 ];
 
