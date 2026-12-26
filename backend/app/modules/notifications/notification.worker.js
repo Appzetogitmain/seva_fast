@@ -107,6 +107,19 @@ async function deactivateInvalidTokens(tokens = [], responses = []) {
   return invalidUpdates.length;
 }
 
+const tokenTime = (doc) => new Date(doc?.lastUsedAt || 0).getTime() || 0;
+
+/**
+ * Browser tokens registered after the newest app token. FCM keeps accepting app
+ * tokens long after the user has moved to a browser, so an old app token must not
+ * silence the browser they use now. Older browser tokens stay excluded: they are
+ * most likely the same phone before the app was installed.
+ */
+export function selectWebTokensNewerThanApp(webTokens = [], appTokens = []) {
+  const newestApp = Math.max(0, ...appTokens.map(tokenTime));
+  return webTokens.filter((doc) => tokenTime(doc) > newestApp);
+}
+
 export async function deliverNotificationById(notificationId) {
   if (!notificationId) {
     return;
@@ -239,8 +252,9 @@ export async function deliverNotificationById(notificationId) {
   };
 
   // Tokens carry no device id, so we can't tell whether a user's web and app tokens
-  // are the same phone. Prefer the app token to avoid the same push showing twice;
-  // web tokens are only used when the user has no app token, or every app token failed.
+  // are the same phone. Prefer the app token to avoid the same push showing twice.
+  // Order alerts also go to browsers used more recently than the app; otherwise web
+  // tokens are only used when there is no app token, or every app token failed.
   const sendToTokens = (tokenDocs, platform) => {
     const uniqueDocs = [];
     const seen = new Set();
@@ -263,6 +277,20 @@ export async function deliverNotificationById(notificationId) {
     const appResult = await sendToTokens(appTokens, "app");
     if (Number(appResult.successCount || 0) === 0 && webTokens.length > 0) {
       return [appResult, await sendToTokens(webTokens, "web")];
+    }
+    const recentWebTokens = isOrderAlertType
+      ? selectWebTokensNewerThanApp(webTokens, appTokens)
+      : [];
+    if (recentWebTokens.length > 0) {
+      try {
+        return [appResult, await sendToTokens(recentWebTokens, "web")];
+      } catch (error) {
+        // The app push already went out; don't report the whole notification as failed.
+        logger.warn("Browser order alert failed after app push", {
+          notificationId: String(notification._id),
+          message: error.message,
+        });
+      }
     }
     return [appResult];
   };
