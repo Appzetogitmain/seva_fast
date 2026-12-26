@@ -277,6 +277,41 @@ async function startQueueWorkers() {
 }
 
 /**
+ * Register the WhatsApp campaign dispatch job.
+ * @returns {Promise<boolean>} false when disabled via WHATSAPP_CAMPAIGN_JOB_ENABLED
+ */
+async function registerWhatsAppCampaignJob() {
+  const {
+    getWhatsAppCampaignJobInterval,
+    getWhatsAppCampaignJobHandler,
+    isWhatsAppCampaignJobEnabled,
+  } = await import("./app/jobs/whatsappCampaignJob.js");
+  if (!isWhatsAppCampaignJobEnabled()) return false;
+
+  registerScheduledJob(
+    'whatsappCampaignJob',
+    getWhatsAppCampaignJobInterval(),
+    getWhatsAppCampaignJobHandler()
+  );
+  return true;
+}
+
+/**
+ * Run only the WhatsApp campaign job inside an API-only process.
+ *
+ * Campaigns are saved as "draft" and sent by this job. A deployment with no
+ * scheduler process would otherwise leave them in draft forever. The other
+ * scheduled jobs (payouts, cashback, order timeouts) stay scheduler-only.
+ * Safe alongside a real scheduler: each campaign is claimed atomically.
+ */
+async function startApiCampaignJob() {
+  if (!(await registerWhatsAppCampaignJob())) return;
+  await startScheduledJobs();
+  registerSchedulerStopper(stopScheduledJobs);
+  logger.info('WhatsApp campaign job started in API process', { role: getProcessRole() });
+}
+
+/**
  * Start scheduled jobs (Scheduler role)
  */
 async function startScheduler() {
@@ -365,18 +400,7 @@ async function startScheduler() {
   }
 
   // Register WhatsApp campaign dispatch job (sends due scheduled campaigns)
-  const {
-    getWhatsAppCampaignJobInterval,
-    getWhatsAppCampaignJobHandler,
-    isWhatsAppCampaignJobEnabled,
-  } = await import("./app/jobs/whatsappCampaignJob.js");
-  if (isWhatsAppCampaignJobEnabled()) {
-    registerScheduledJob(
-      'whatsappCampaignJob',
-      getWhatsAppCampaignJobInterval(),
-      getWhatsAppCampaignJobHandler()
-    );
-  }
+  await registerWhatsAppCampaignJob();
 
   // Start all registered jobs
   await startScheduledJobs();
@@ -479,6 +503,8 @@ async function main() {
       if (!isComponentEnabled('http')) {
         await startHealthCheckServer();
       }
+    } else if (isComponentEnabled('http')) {
+      await startApiCampaignJob();
     }
     
     logger.info('Application started successfully', {
