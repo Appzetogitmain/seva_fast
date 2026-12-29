@@ -1,5 +1,5 @@
 import Delivery from "../models/delivery.js";
-import jwt from "jsonwebtoken";
+import { signSessionToken } from "../services/authTokenService.js";
 import mongoose from "mongoose";
 import handleResponse from "../utils/helper.js";
 import { sendSmsIndiaHubOtp } from "../services/smsIndiaHubService.js";
@@ -42,12 +42,7 @@ async function dispatchDeliveryOtpSms({ phone, otp, context }) {
     }
 }
 
-const generateToken = (delivery) =>
-    jwt.sign(
-        { id: delivery._id, role: "delivery" },
-        process.env.JWT_SECRET,
-        { expiresIn: "7d" }
-    );
+const generateToken = (delivery) => signSessionToken(delivery._id, "delivery");
 
 /* ===============================
    SIGNUP – Send OTP

@@ -1,4 +1,4 @@
-import { isTokenExpired } from "./token";
+import { getRoleFromToken, isTokenExpired } from "./token";
 
 function extractTokenCandidate(rawValue) {
   if (rawValue == null) return null;
@@ -52,4 +52,37 @@ export function getStoredAuthToken(storageKey, { allowExpired = false } = {}) {
 
 export function hasValidStoredAuthToken(storageKey) {
   return Boolean(getStoredAuthToken(storageKey));
+}
+
+const RENEWABLE_STORAGE_KEYS = {
+  customer: "auth_customer",
+  seller: "auth_seller",
+  delivery: "auth_delivery",
+};
+
+/**
+ * Save the renewed token the server sends to active users. It only replaces the
+ * exact token the request was made with, so a late response can't log someone
+ * back in after logout or overwrite a different account's session.
+ */
+export function storeRenewedToken(requestConfig, renewedToken) {
+  if (!renewedToken) return;
+  const role = getRoleFromToken(renewedToken);
+  const storageKey = RENEWABLE_STORAGE_KEYS[role];
+  if (!storageKey) return;
+
+  const sentToken = normalizeStoredToken(requestConfig?.headers?.Authorization);
+  const storedToken = normalizeStoredToken(localStorage.getItem(storageKey));
+  if (!sentToken || sentToken !== storedToken) return;
+
+  localStorage.setItem(storageKey, renewedToken);
+
+  // Keep the copy in Flutter native storage in step, as login() does.
+  try {
+    window.Flutter?.postMessage(
+      JSON.stringify({ type: "save_auth_token", role, token: renewedToken }),
+    );
+  } catch (error) {
+    console.warn("[auth] Failed to persist renewed token to Flutter bridge:", error);
+  }
 }

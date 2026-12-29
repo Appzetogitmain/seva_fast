@@ -110,6 +110,8 @@ function createApp() {
       "X-Request-Id",
       "X-Admin-Bootstrap-Secret",
     ],
+    // Browsers hide custom response headers from JS unless exposed.
+    exposedHeaders: ["X-Refreshed-Token"],
   };
 
   // Middleware

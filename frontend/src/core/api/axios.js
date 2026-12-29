@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { resolveApiBaseUrl } from './resolveApiBaseUrl';
-import { getStoredAuthToken } from '@core/utils/authStorage';
+import { getStoredAuthToken, storeRenewedToken } from '@core/utils/authStorage';
 
 const ROLE_STORAGE_KEYS = ['auth_seller', 'auth_admin', 'auth_delivery', 'auth_customer'];
 
@@ -71,9 +71,13 @@ axiosInstance.interceptors.request.use(
 
 // Response interceptor for API calls
 axiosInstance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        storeRenewedToken(response.config, response.headers?.['x-refreshed-token']);
+        return response;
+    },
     async (error) => {
         const originalRequest = error.config;
+        storeRenewedToken(originalRequest, error.response?.headers?.['x-refreshed-token']);
         if (error.response?.status === 401 && !originalRequest._retry) {
             originalRequest._retry = true;
             const hasStoredRoleToken = ROLE_STORAGE_KEYS.some((key) => localStorage.getItem(key));

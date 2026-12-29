@@ -4,6 +4,7 @@ import Seller from "../models/seller.js";
 import Delivery from "../models/delivery.js";
 import Customer from "../models/customer.js";
 import { checkSubadminAccess } from "./subadminPermissions.js";
+import { REFRESHED_TOKEN_HEADER, renewSessionToken } from "../services/authTokenService.js";
 
 function extractJwtFromHeaders(req) {
   const authHeader = String(req.headers.authorization || "").trim();
@@ -83,6 +84,14 @@ export const verifyToken = async (req, res, next) => {
     } catch {
       // DB hiccup: don't lock everyone out; fall through.
     }
+  }
+
+  // Sliding session: active users get a fresh token, so they stay logged in.
+  try {
+    const renewedToken = await renewSessionToken(decoded);
+    if (renewedToken) res.setHeader(REFRESHED_TOKEN_HEADER, renewedToken);
+  } catch {
+    // The current token is still valid; renewal is retried on the next request.
   }
 
   return next();

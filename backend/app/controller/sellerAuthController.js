@@ -1,5 +1,5 @@
 import Seller from "../models/seller.js";
-import jwt from "jsonwebtoken";
+import { signSessionToken } from "../services/authTokenService.js";
 import handleResponse from "../utils/helper.js";
 import {
     issueSellerVerificationOtp,
@@ -18,16 +18,12 @@ import {
     normalizeIndian10DigitPhone,
     getPhoneLookupCandidates,
 } from "../utils/phone.js";
-import { getJwtSecret } from "../config/secrets.js";
 
 /* ===============================
    Utils
 ================================ */
 
-const generateToken = (seller) =>
-    jwt.sign({ id: seller._id, role: "seller" }, getJwtSecret(), {
-        expiresIn: "7d",
-    });
+const generateToken = (seller) => signSessionToken(seller._id, "seller");
 
 const SELLER_DOCUMENT_FIELDS = {
     tradeLicense: "Trade License",

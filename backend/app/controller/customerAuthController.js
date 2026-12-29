@@ -3,7 +3,7 @@ import Customer from "../models/customer.js";
 import Transaction from "../models/transaction.js";
 import Order from "../models/order.js";
 import Setting from "../models/setting.js";
-import jwt from "jsonwebtoken";
+import { signSessionToken } from "../services/authTokenService.js";
 import handleResponse from "../utils/helper.js";
 import {
     issueCustomerOtp,
@@ -33,12 +33,7 @@ async function loadCustomerProfile(customerId) {
         .populate("referredBy", CUSTOMER_REFERRED_BY_FIELDS);
 }
 
-const generateToken = (customer) =>
-    jwt.sign(
-        { id: customer._id, role: "customer" },
-        process.env.JWT_SECRET,
-        { expiresIn: "7d" }
-    );
+const generateToken = (customer) => signSessionToken(customer._id, "customer");
 
 /* ===============================
    SIGNUP – Send OTP
