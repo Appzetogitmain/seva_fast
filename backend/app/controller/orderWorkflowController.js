@@ -273,7 +273,7 @@ export const requestReturnPickupOtp = async (req, res) => {
       console.warn("[requestReturnPickupOtp] Notification failed:", socketErr.message);
     }
 
-    return handleResponse(res, 200, "Return pickup OTP sent to customer", {
+    return handleResponse(res, 200, "Return pickup OTP sent to the customer's app", {
       expiresAt: result.expiresAt,
     });
   } catch (e) {
@@ -425,7 +425,7 @@ export const requestReturnDropOtp = async (req, res) => {
     }
 
 
-    return handleResponse(res, 200, "Return drop OTP sent to seller via app and SMS", {
+    return handleResponse(res, 200, "Return drop OTP sent to the seller's app", {
       expiresAt: result.expiresAt,
     });
   } catch (e) {

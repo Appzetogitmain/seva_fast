@@ -250,7 +250,14 @@ export async function issueCustomerOtp({
   await customer.save();
 
   if (useRealSMS() && !isTestNumber) {
-    await dispatchCustomerOtpSms({ phone, otp });
+    try {
+      await dispatchCustomerOtpSms({ phone, otp });
+    } catch (error) {
+      // Allow an immediate retry. The OTP stays valid in case a timed-out SMS arrives.
+      customer.otpLastSentAt = undefined;
+      await customer.save();
+      throw error;
+    }
     otpAuditLog("customer_otp_sms_dispatched", {
       phone: maskPhone(phone),
       flow,

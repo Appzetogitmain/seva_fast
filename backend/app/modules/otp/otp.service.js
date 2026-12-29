@@ -207,7 +207,7 @@ export async function sendSmsOtp({ mobile, userType, purpose, ipAddress = "unkno
     provider: smsResult.provider,
   });
 
-  const response = {
+  return {
     sent: true,
     mobile: normalizedMobile,
     userType,
@@ -215,12 +215,6 @@ export async function sendSmsOtp({ mobile, userType, purpose, ipAddress = "unkno
     expiresInSeconds: getExpiryMinutes() * 60,
     provider: smsResult.provider,
   };
-
-  if (isMockOtpEnabled()) {
-    response.mockOtp = otp;
-  }
-
-  return response;
 }
 
 export async function verifySmsOtp({ mobile, otp, userType, purpose, ipAddress = "unknown" }) {

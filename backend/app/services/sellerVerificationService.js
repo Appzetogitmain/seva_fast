@@ -225,7 +225,7 @@ async function dispatchPhoneOtp({ phone, otp }) {
     return;
   }
 
-  console.log(`[SellerPhoneOTP][mock] ${phone} -> ${otp}`);
+  console.log(`[SellerPhoneOTP][mock] OTP issued for ${maskPhone(phone)}`);
 }
 
 function signVerificationToken({ channel, target }) {
@@ -369,7 +369,14 @@ export async function issueSellerVerificationOtp({
   if (normalizedChannel === "email") {
     await dispatchEmailOtp({ email: target, otp });
   } else {
-    await dispatchPhoneOtp({ phone: target, otp });
+    try {
+      await dispatchPhoneOtp({ phone: target, otp });
+    } catch (error) {
+      // Allow an immediate retry. The OTP stays valid in case a timed-out SMS arrives.
+      session.lastSentAt = null;
+      await session.save();
+      throw error;
+    }
   }
 
   console.log(
